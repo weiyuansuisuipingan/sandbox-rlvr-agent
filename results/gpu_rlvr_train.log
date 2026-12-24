@@ -1,0 +1,160 @@
+=== [0/7] Hardware Check ===
+index, name, memory.total [MiB]
+0, NVIDIA A800-SXM4-80GB, 81920 MiB
+=== [1/7] Downloading Qwen2.5-Coder-1.5B & 7B via ModelScope ===
+Student model already cached: /root/autodl-tmp/models/Qwen2.5-Coder-1.5B-Instruct
+Teacher model already cached: /root/autodl-tmp/models/Qwen2.5-Coder-7B-Instruct
+=== [2/7] Running Unit Tests (pytest -v) ===
+===================== test session starts =====================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /root/miniconda3/bin/python3
+cachedir: .pytest_cache
+rootdir: /root/autodl-tmp/sandbox-rlvr-agent
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, huggingface_hub-2.8.0
+collecting ... collected 19 items
+
+tests/test_async_rollout_cli_api.py::test_async_rollout_bounded_staleness_filter PASSED [  5%]
+tests/test_async_rollout_cli_api.py::test_cli_list_tasks_run_task_and_vault_demo PASSED [ 10%]
+tests/test_async_rollout_cli_api.py::test_train_gpu_dry_run_without_torch PASSED [ 15%]
+tests/test_async_rollout_cli_api.py::test_fastapi_server_endpoints PASSED [ 21%]
+tests/test_envs_verifiers.py::test_task_registry_loads_20_tasks_cleanly PASSED [ 26%]
+tests/test_envs_verifiers.py::test_all_20_reference_solutions_pass_100_percent PASSED [ 31%]
+tests/test_envs_verifiers.py::test_coding_sandbox_env_multiturn_flow PASSED [ 36%]
+tests/test_envs_verifiers.py::test_sql_sandbox_env_multiturn_flow PASSED [ 42%]
+tests/test_envs_verifiers.py::test_overlong_shaping_and_security_penalty_deductions PASSED [ 47%]
+tests/test_rlvr_algorithms.py::test_grpo_advantages_zero_var_clipping_and_schulman_k3 PASSED [ 52%]
+tests/test_rlvr_algorithms.py::test_dapo_dynamic_sampling_clip_higher_token_norm_and_overlong PASSED [ 57%]
+tests/test_rlvr_algorithms.py::test_gspo_sequence_ratio_clipping_and_lower_variance PASSED [ 63%]
+tests/test_rlvr_algorithms.py::test_opd_reverse_kl_and_nonzero_grad_on_zero_variance_group PASSED [ 68%]
+tests/test_sandbox_vault.py::test_local_sandbox_python_execution_and_file_ops PASSED [ 73%]
+tests/test_sandbox_vault.py::test_local_sandbox_timeout_kill PASSED [ 78%]
+tests/test_sandbox_vault.py::test_local_sandbox_pause_resume_and_destroy_cleanup PASSED [ 84%]
+tests/test_sandbox_vault.py::test_local_sandbox_sql_execution_and_dangerous_blocking PASSED [ 89%]
+tests/test_sandbox_vault.py::test_credential_vault_zero_trust_isolation_and_egress PASSED [ 94%]
+tests/test_sandbox_vault.py::test_sandbox_pool_concurrent_execution_and_stats PASSED [100%]
+
+===================== 19 passed in 3.86s ======================
+=== [3/7] Base Model Greedy Pass@1 Evaluation ===
+[INFO] Setting up TorchLoRARLVRTrainer (/root/autodl-tmp/models/Qwen2.5-Coder-1.5B-Instruct, algo=gspo)...
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|                | 0/338 [00:00<?, ?it/s]Loading weights: 100%|████| 338/338 [00:00<00:00, 7426.74it/s]
+/root/miniconda3/lib/python3.12/site-packages/transformers/modeling_utils.py:3207: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+[INFO] Ready: num_gpus=1, trainer_device=cuda:0, aux_device=cuda:0, rollout_replica=False, teacher_loaded=False
+[INFO] Running Base Model greedy Pass@1 evaluation on 20 sandbox tasks...
+[BASE EVAL] Pass@1=5.0% (Coding=0.0%, SQL=10.0%), MeanReward=0.229, AvgTokens=235.8
+=== [RLVR] Running GRPO (2x 4090D Disaggregated Rollout + Train) ===
+[INFO] Setting up TorchLoRARLVRTrainer (/root/autodl-tmp/models/Qwen2.5-Coder-1.5B-Instruct, algo=grpo)...
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|                | 0/338 [00:00<?, ?it/s]Loading weights: 100%|████| 338/338 [00:00<00:00, 6564.71it/s]
+/root/miniconda3/lib/python3.12/site-packages/transformers/modeling_utils.py:3207: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+[INFO] Ready: num_gpus=1, trainer_device=cuda:0, aux_device=cuda:0, rollout_replica=False, teacher_loaded=False
+[GRPO] Training start: steps=16, tasks_per_step=4, G=4, device=cuda:0, aux_device=cuda:0
+  step 01/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.138 | loss=+0.0000 | kl=0.0000 | zv=   0% | tok=363 | 32.9s
+  step 02/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.059 | loss=-0.0003 | kl=0.0000 | zv=  25% | tok=344 | 31.7s
+  step 03/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.245 | loss=-0.0003 | kl=0.0000 | zv=  25% | tok=233 | 25.1s
+  step 04/16 | pass=  6.2% (code=   0%, sql=  25%) | rew=+0.204 | loss=-0.0001 | kl=0.0000 | zv=  25% | tok=296 | 31.6s
+  step 05/16 | pass=  6.2% (code=   0%, sql=  12%) | rew=+0.206 | loss=-0.0002 | kl=0.0000 | zv=  25% | tok=223 | 25.8s
+  step 06/16 | pass=  6.2% (code=   0%, sql=   8%) | rew=+0.170 | loss=+0.0002 | kl=0.0001 | zv=  50% | tok=208 | 28.8s
+  step 07/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.134 | loss=-0.0000 | kl=0.0000 | zv=  50% | tok=306 | 32.6s
+  step 08/16 | pass=  6.2% (code=   0%, sql=  12%) | rew=+0.178 | loss=+0.0001 | kl=0.0000 | zv=  25% | tok=244 | 32.2s
+  step 09/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.123 | loss=-0.0003 | kl=0.0000 | zv=  50% | tok=299 | 30.4s
+  step 10/16 | pass=  6.2% (code=   0%, sql=   8%) | rew=+0.233 | loss=-0.0004 | kl=0.0000 | zv=  25% | tok=189 | 22.5s
+  step 11/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.177 | loss=+0.0003 | kl=0.0000 | zv=   0% | tok=255 | 32.3s
+  step 12/16 | pass= 12.5% (code=   0%, sql=  25%) | rew=+0.244 | loss=+0.0003 | kl=0.0001 | zv=   0% | tok=296 | 31.6s
+  step 13/16 | pass=  6.2% (code=   0%, sql=  12%) | rew=+0.260 | loss=-0.0003 | kl=0.0001 | zv=  25% | tok=231 | 28.1s
+  step 14/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.201 | loss=-0.0003 | kl=0.0001 | zv=   0% | tok=375 | 32.4s
+  step 15/16 | pass= 25.0% (code=   0%, sql= 100%) | rew=+0.395 | loss=+0.0000 | kl=0.0001 | zv=  50% | tok=315 | 31.6s
+  step 16/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.143 | loss=-0.0000 | kl=0.0001 | zv=  75% | tok=250 | 28.5s
+[DONE GRPO] Final Pass@1=5.0% (Coding=0.0%, SQL=10.0%), MeanReward=0.241, AvgTokens=243.2, Elapsed=542.86s -> outputs/gpu_runs/grpo/eval_summary.json
+=== [RLVR] Running DAPO (2x 4090D Disaggregated Rollout + Train) ===
+[INFO] Setting up TorchLoRARLVRTrainer (/root/autodl-tmp/models/Qwen2.5-Coder-1.5B-Instruct, algo=dapo)...
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|                | 0/338 [00:00<?, ?it/s]Loading weights: 100%|███| 338/338 [00:00<00:00, 10147.85it/s]
+/root/miniconda3/lib/python3.12/site-packages/transformers/modeling_utils.py:3207: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+[INFO] Ready: num_gpus=1, trainer_device=cuda:0, aux_device=cuda:0, rollout_replica=False, teacher_loaded=False
+[DAPO] Training start: steps=16, tasks_per_step=4, G=4, device=cuda:0, aux_device=cuda:0
+  step 01/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.060 | loss=+0.0728 | kl=0.0000 | zv=   0% | tok=363 | 32.1s
+  step 02/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=-0.099 | loss=-0.0012 | kl=0.0000 | zv=   0% | tok=352 | 31.0s
+  step 03/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.253 | loss=+0.0649 | kl=0.0000 | zv=   0% | tok=234 | 25.1s
+  step 04/16 | pass=  6.2% (code=   0%, sql=  25%) | rew=+0.086 | loss=+0.0743 | kl=0.0000 | zv=   0% | tok=342 | 30.6s
+  step 05/16 | pass= 12.5% (code=   0%, sql=  25%) | rew=+0.302 | loss=+0.0072 | kl=0.0000 | zv=   0% | tok=216 | 24.2s
+  step 06/16 | pass= 12.5% (code=   0%, sql=  17%) | rew=+0.166 | loss=-0.0265 | kl=0.0000 | zv=  25% | tok=248 | 29.1s
+  step 07/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.049 | loss=+0.1736 | kl=0.0000 | zv=   0% | tok=326 | 31.5s
+  step 08/16 | pass=  6.2% (code=   0%, sql=  12%) | rew=+0.151 | loss=+0.0149 | kl=0.0001 | zv=   0% | tok=234 | 31.8s
+  step 09/16 | pass=  6.2% (code=   0%, sql=  25%) | rew=+0.152 | loss=+0.0639 | kl=0.0000 | zv=   0% | tok=296 | 30.3s
+  step 10/16 | pass= 31.2% (code=   0%, sql=  42%) | rew=+0.413 | loss=+0.0290 | kl=0.0000 | zv=  50% | tok=212 | 23.8s
+  step 11/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.178 | loss=+0.0814 | kl=0.0001 | zv=   0% | tok=224 | 24.4s
+  step 12/16 | pass= 31.2% (code=   0%, sql=  62%) | rew=+0.444 | loss=-0.0067 | kl=0.0001 | zv=   0% | tok=252 | 29.9s
+  step 13/16 | pass= 12.5% (code=   0%, sql=  25%) | rew=+0.295 | loss=+0.0712 | kl=0.0001 | zv=   0% | tok=227 | 26.0s
+  step 14/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.133 | loss=+0.0530 | kl=0.0001 | zv=   0% | tok=341 | 30.7s
+  step 15/16 | pass= 18.8% (code=   0%, sql=  75%) | rew=+0.200 | loss=+0.0917 | kl=0.0001 | zv=   0% | tok=314 | 30.9s
+  step 16/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.089 | loss=+0.0360 | kl=0.0002 | zv=  25% | tok=272 | 30.2s
+[DONE DAPO] Final Pass@1=5.0% (Coding=0.0%, SQL=10.0%), MeanReward=0.234, AvgTokens=236.8, Elapsed=521.66s -> outputs/gpu_runs/dapo/eval_summary.json
+=== [RLVR] Running GSPO (2x 4090D Disaggregated Rollout + Train) ===
+[INFO] Setting up TorchLoRARLVRTrainer (/root/autodl-tmp/models/Qwen2.5-Coder-1.5B-Instruct, algo=gspo)...
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|                | 0/338 [00:00<?, ?it/s]Loading weights: 100%|████| 338/338 [00:00<00:00, 7082.64it/s]
+/root/miniconda3/lib/python3.12/site-packages/transformers/modeling_utils.py:3207: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+[INFO] Ready: num_gpus=1, trainer_device=cuda:0, aux_device=cuda:0, rollout_replica=False, teacher_loaded=False
+[GSPO] Training start: steps=16, tasks_per_step=4, G=4, device=cuda:0, aux_device=cuda:0
+  step 01/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.053 | loss=+0.0000 | kl=0.0000 | zv=   0% | tok=363 | 33.1s
+  step 02/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.027 | loss=+0.0001 | kl=-0.0000 | zv=   0% | tok=349 | 32.0s
+  step 03/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.249 | loss=-0.0004 | kl=0.0000 | zv=   0% | tok=240 | 28.6s
+  step 04/16 | pass=  6.2% (code=   0%, sql=  25%) | rew=+0.191 | loss=-0.0002 | kl=0.0000 | zv=   0% | tok=302 | 32.2s
+  step 05/16 | pass=  6.2% (code=   0%, sql=  12%) | rew=+0.284 | loss=-0.0002 | kl=-0.0000 | zv=   0% | tok=207 | 24.2s
+  step 06/16 | pass=  6.2% (code=   0%, sql=   8%) | rew=+0.101 | loss=+0.0004 | kl=0.0001 | zv=  25% | tok=247 | 30.7s
+  step 07/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.137 | loss=-0.0000 | kl=0.0000 | zv=  25% | tok=300 | 24.7s
+  step 08/16 | pass=  6.2% (code=   0%, sql=  12%) | rew=+0.067 | loss=-0.0001 | kl=0.0001 | zv=  25% | tok=263 | 31.2s
+  step 09/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.099 | loss=-0.0001 | kl=0.0000 | zv=  25% | tok=297 | 29.2s
+  step 10/16 | pass= 18.8% (code=   0%, sql=  25%) | rew=+0.306 | loss=+0.0002 | kl=0.0000 | zv=  25% | tok=227 | 28.1s
+  step 11/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.186 | loss=+0.0001 | kl=0.0000 | zv=  25% | tok=229 | 31.7s
+  step 12/16 | pass= 25.0% (code=   0%, sql=  50%) | rew=+0.374 | loss=-0.0002 | kl=0.0000 | zv=  50% | tok=236 | 27.2s
+  step 13/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.182 | loss=+0.0000 | kl=0.0000 | zv=  25% | tok=237 | 27.9s
+  step 14/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.073 | loss=+0.0001 | kl=0.0001 | zv=   0% | tok=358 | 31.9s
+  step 15/16 | pass= 18.8% (code=   0%, sql=  75%) | rew=+0.206 | loss=+0.0001 | kl=0.0001 | zv=   0% | tok=316 | 34.0s
+  step 16/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.138 | loss=-0.0004 | kl=0.0001 | zv=  25% | tok=250 | 25.0s
+[DONE GSPO] Final Pass@1=5.0% (Coding=0.0%, SQL=10.0%), MeanReward=0.215, AvgTokens=242.1, Elapsed=534.98s -> outputs/gpu_runs/gspo/eval_summary.json
+=== [RLVR] Running OPD (cuda:0 1.5B Student + cuda:1 7B Teacher) ===
+[INFO] Setting up TorchLoRARLVRTrainer (/root/autodl-tmp/models/Qwen2.5-Coder-1.5B-Instruct, algo=opd)...
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|                | 0/338 [00:00<?, ?it/s]Loading weights: 100%|████| 338/338 [00:00<00:00, 9140.21it/s]
+/root/miniconda3/lib/python3.12/site-packages/transformers/modeling_utils.py:3207: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+Loading weights:   0%|                | 0/339 [00:00<?, ?it/s]Loading weights: 100%|████| 339/339 [00:00<00:00, 6618.21it/s]
+[INFO] Ready: num_gpus=1, trainer_device=cuda:0, aux_device=cuda:0, rollout_replica=False, teacher_loaded=True
+[OPD] Training start: steps=16, tasks_per_step=4, G=4, device=cuda:0, aux_device=cuda:0
+  step 01/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.053 | loss=+0.1110 | kl=0.1301 | zv=   0% | tok=363 | 32.7s
+  step 02/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.066 | loss=+0.0933 | kl=0.1402 | zv=   0% | tok=338 | 32.2s
+  step 03/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.241 | loss=+0.0979 | kl=0.1091 | zv=   0% | tok=244 | 23.4s
+  step 04/16 | pass=  6.2% (code=   0%, sql=  25%) | rew=+0.132 | loss=+0.0936 | kl=0.1449 | zv=   0% | tok=311 | 27.7s
+  step 05/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.160 | loss=+0.1539 | kl=0.1704 | zv=   0% | tok=241 | 25.9s
+  step 06/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.028 | loss=+0.1217 | kl=0.1503 | zv=  50% | tok=244 | 31.9s
+  step 07/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.093 | loss=+0.0923 | kl=0.1131 | zv=  25% | tok=328 | 32.6s
+  step 08/16 | pass=  6.2% (code=   0%, sql=  12%) | rew=+0.174 | loss=+0.1320 | kl=0.1512 | zv=  25% | tok=232 | 29.2s
+  step 09/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.134 | loss=+0.1078 | kl=0.1315 | zv=  50% | tok=282 | 27.4s
+  step 10/16 | pass= 31.2% (code=   0%, sql=  42%) | rew=+0.387 | loss=+0.0615 | kl=0.0969 | zv=  25% | tok=213 | 32.5s
+  step 11/16 | pass=  6.2% (code=  12%, sql=   0%) | rew=+0.229 | loss=+0.1007 | kl=0.1425 | zv=  25% | tok=243 | 33.1s
+  step 12/16 | pass= 18.8% (code=   0%, sql=  38%) | rew=+0.285 | loss=+0.0690 | kl=0.1001 | zv=  25% | tok=246 | 30.2s
+  step 13/16 | pass=  6.2% (code=   0%, sql=  12%) | rew=+0.206 | loss=+0.0829 | kl=0.1184 | zv=  25% | tok=250 | 29.0s
+  step 14/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.051 | loss=+0.1271 | kl=0.1446 | zv=   0% | tok=361 | 32.5s
+  step 15/16 | pass= 18.8% (code=   0%, sql=  75%) | rew=+0.297 | loss=+0.0996 | kl=0.1354 | zv=   0% | tok=304 | 30.6s
+  step 16/16 | pass=  0.0% (code=   0%, sql=   0%) | rew=+0.126 | loss=+0.0718 | kl=0.1039 | zv=  50% | tok=267 | 31.9s
+[DONE OPD] Final Pass@1=5.0% (Coding=0.0%, SQL=10.0%), MeanReward=0.240, AvgTokens=233.1, Elapsed=539.03s -> outputs/gpu_runs/opd/eval_summary.json
+=== [7/7] Generating GPU Ablation Summary Report ===
+Wrote GPU ablation report -> /root/autodl-tmp/sandbox-rlvr-agent/outputs/gpu_ablation_report.md
+# Sandbox-RLVR Dual-GPU (2x RTX 4090D) Real Qwen2.5-Coder Ablation Report
+
+Real GPU post-training comparison of **Base**, **GRPO**, **DAPO**, **GSPO**, and **OPD** (Student: `Qwen2.5-Coder-1.5B-Instruct`, OPD Teacher: `Qwen2.5-Coder-7B-Instruct`) on 20 executable Python Coding & SQLite SQL tasks in isolated `LocalSandbox`.
+
+| Run | Pass@1 (All 20) | Coding Pass@1 | SQL Pass@1 | Mean Reward | Eval Avg Tokens | Zero-Var Ratio | Mean KL | Elapsed (s) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **BASE** | **5.0%** (1/20) | 0.0% | 10.0% | 0.229 | 235.8 | - | - | - |
+| **GRPO** | **5.0%** (1/20) | 0.0% | 10.0% | 0.241 | 243.2 | 28.1% | 0.0000 | 542.9 |
+| **DAPO** | **5.0%** (1/20) | 0.0% | 10.0% | 0.234 | 236.8 | 6.2% | 0.0001 | 521.7 |
+| **GSPO** | **5.0%** (1/20) | 0.0% | 10.0% | 0.215 | 242.1 | 15.6% | 0.0000 | 535.0 |
+| **OPD** | **5.0%** (1/20) | 0.0% | 10.0% | 0.240 | 233.1 | 18.8% | 0.1301 | 539.0 |

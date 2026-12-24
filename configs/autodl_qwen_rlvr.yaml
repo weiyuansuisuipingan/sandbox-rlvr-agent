@@ -1,0 +1,66 @@
+# AutoDL Dual-GPU (2x RTX 4090D 48GB) RLVR Training Configuration
+# Student: Qwen2.5-Coder-1.5B-Instruct (LoRA on cuda:0)
+# Aux GPU (cuda:1):
+#   - GRPO / DAPO / GSPO: Dedicated fast Rollout Replica (disaggregated rollout/train)
+#   - OPD: Frozen Qwen2.5-Coder-7B-Instruct Teacher (reverse-KL distillation)
+
+model:
+  model_name: "Qwen/Qwen2.5-Coder-1.5B-Instruct"
+  teacher_model_name: "Qwen/Qwen2.5-Coder-7B-Instruct"
+  bf16: true
+  gradient_checkpointing: true
+  dual_gpu_disaggregated: true
+  rollout_sync_interval: 1
+  micro_batch_size: 2
+  sandbox_workers: 8
+  seed: 42
+
+lora:
+  lora_r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  lora_target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+
+rlvr:
+  algorithm: "gspo" # grpo | dapo | gspo | opd
+  num_steps: 16
+  group_size: 4
+  tasks_per_step: 4
+  learning_rate: 1.5e-5
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  clip_eps_low: 0.20
+  clip_eps_high: 0.28
+  gspo_clip_eps: 0.004
+  kl_beta: 0.02
+  opd_outcome_weight: 0.35
+  dynamic_sampling: true
+  max_staleness: 2
+  overlong_threshold: 360
+  overlong_max_len: 512
+
+generation:
+  max_new_tokens: 512
+  temperature: 0.8
+  top_p: 0.95
+
+sandbox:
+  sandbox_backend: "local"
+  timeout_seconds: 8.0
+  max_output_chars: 8000
+  memory_limit_mb: 512
+  opensandbox_domain: "${OPENSANDBOX_DOMAIN:-http://127.0.0.1:8080}"
+  opensandbox_api_key: "${OPENSANDBOX_API_KEY:-}"
+  security_config: "configs/sandbox_security.yaml"
+
+logging:
+  output_dir: "outputs/gpu_rlvr"
+  save_every: 16
+  eval_every: 8

@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Verify datasets & run unit tests
+        run: |
+          python data/build_datasets.py
+          python -m pytest -v
+
+      - name: Run CLI & dry-run smoke checks
+        run: |
+          python scripts/rlvr_cli.py list-tasks
+          python scripts/rlvr_cli.py vault-demo
+          python scripts/train_gpu.py --config configs/autodl_qwen_rlvr.yaml --dry-run
+          python scripts/run_ablation.py --quick

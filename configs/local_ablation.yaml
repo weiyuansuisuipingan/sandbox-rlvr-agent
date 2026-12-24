@@ -1,0 +1,64 @@
+# Local CPU 4-Way RLVR Ablation Configuration
+# Compares Vanilla GRPO, DAPO, Qwen GSPO, and Thinking Machines OPD on 20 executable Coding & SQL tasks
+
+experiment:
+  name: "sandbox-rlvr-4way-ablation"
+  seed: 42
+  output_dir: "outputs"
+  metrics_json: "outputs/ablation_metrics.json"
+  report_md: "outputs/ablation_report.md"
+
+algorithms:
+  - grpo
+  - dapo
+  - gspo
+  - opd
+
+dataset:
+  coding_tasks_path: "data/coding_tasks.json"
+  sql_tasks_path: "data/sql_tasks.json"
+  domains:
+    - coding
+    - sql
+  tasks_per_step: 8
+
+rollout:
+  group_size: 4
+  steps: 24
+  quick_steps: 6
+  max_turns: 4
+  max_concurrency: 4
+  # SkyRL / AReaL bounded staleness asynchronous rollout settings
+  async_mode: true
+  max_staleness: 2
+  simulated_staleness_prob: 0.25
+  dynamic_sampling_max_retries: 2
+
+hyperparams:
+  learning_rate: 0.15
+  # Vanilla GRPO symmetric clipping & Schulman k3 KL penalty
+  grpo_clip_eps: 0.20
+  kl_beta: 0.02
+  # DAPO asymmetric Clip-Higher + Overlong Reward Shaping + Dynamic Sampling
+  clip_eps_low: 0.20
+  clip_eps_high: 0.28
+  dynamic_sampling: true
+  overlong_threshold: 320
+  overlong_max_len: 480
+  # Qwen GSPO sequence-level length-normalized importance ratio clipping
+  gspo_clip_eps: 0.004
+  # Thinking Machines OPD reverse-KL token advantage + RLVR outcome blending
+  opd_outcome_weight: 0.35
+
+reward:
+  outcome_weight: 1.0
+  format_bonus: 0.10
+  step_inspect_bonus: 0.05
+  efficiency_penalty_per_extra_turn: 0.03
+  security_violation_penalty: -0.50
+
+sandbox:
+  backend: "local"
+  timeout_seconds: 5.0
+  max_output_chars: 8000
+  memory_limit_mb: 256

@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Training runtime outputs & weights (verified snapshots live under results/)
+outputs/
+models/
+checkpoints/
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.zip
+*.log
+!results/gpu_rlvr_train.log
+*.jsonl.bak
+
+# Environment & IDE
+.env
+.venv/
+venv/
+.vscode/
+.idea/
+.DS_Store

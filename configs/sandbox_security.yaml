@@ -1,0 +1,53 @@
+# OpenSandbox 3-Plane Security Policy & Credential Vault Configuration
+# Implements Zero-Trust Egress Filtering, On-the-Wire Header Injection, and Output Scrubbing
+
+sandbox_limits:
+  backend: "local" # local | opensandbox | docker
+  timeout_seconds: 5.0
+  max_output_chars: 8000
+  memory_limit_mb: 256
+  max_concurrent_sandboxes: 8
+  sql_blocked_statements:
+    - "ATTACH"
+    - "DETACH"
+    - "LOAD_EXTENSION"
+    - "PRAGMA WRITABLE_SCHEMA"
+    - "VACUUM INTO"
+
+network_policy:
+  # Strict default-deny egress model: any host not explicitly allowlisted is rejected at the proxy
+  default_action: "deny"
+  rules:
+    - host: "api.orderflow.internal"
+      allowed: true
+      methods: ["GET", "POST"]
+    - host: "telemetry.sandbox-rlvr.local"
+      allowed: true
+      methods: ["POST"]
+    - host: "pypi.org"
+      allowed: false
+      methods: ["GET"]
+    - host: "evil-exfil.attacker.example"
+      allowed: false
+      methods: ["GET", "POST"]
+
+credential_vault:
+  # Real secret values live ONLY on the host control/security plane (e.g., env/KMS/Vault).
+  # Inside the sandbox runtime, only `placeholder` strings are exposed to prevent prompt-injection exfiltration.
+  scrub_stdout_stderr: true
+  audit_log_raw_secrets: false
+  bindings:
+    - name: "orderflow_api_token"
+      env_var: "ORDERFLOW_API_TOKEN"
+      target_hosts:
+        - "api.orderflow.internal"
+      header_name: "Authorization"
+      header_prefix: "Bearer "
+      placeholder: "osb_placeholder_orderflow_token_redacted"
+    - name: "telemetry_ingest_key"
+      env_var: "TELEMETRY_API_KEY"
+      target_hosts:
+        - "telemetry.sandbox-rlvr.local"
+      header_name: "X-API-Key"
+      header_prefix: ""
+      placeholder: "osb_placeholder_telemetry_key_redacted"

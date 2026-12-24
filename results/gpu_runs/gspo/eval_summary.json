@@ -1,0 +1,230 @@
+{
+  "algorithm": "gspo",
+  "model_name": "/root/autodl-tmp/models/Qwen2.5-Coder-1.5B-Instruct",
+  "teacher_model_name": null,
+  "num_gpus": 1,
+  "dual_gpu_disaggregated": false,
+  "num_steps": 16,
+  "elapsed_seconds": 534.98,
+  "checkpoint": "outputs/gpu_runs/gspo/final",
+  "final_eval": {
+    "pass_at_1": 0.05,
+    "coding_pass_at_1": 0.0,
+    "sql_pass_at_1": 0.1,
+    "mean_reward": 0.21490460000000003,
+    "avg_tokens": 242.05,
+    "passed_count": 1,
+    "total_tasks": 20,
+    "per_task": [
+      {
+        "task_id": "coding_01_ttl_lru_cache",
+        "domain": "coding",
+        "passed": false,
+        "pass_rate": 0.4,
+        "reward": 0.34,
+        "format_valid": true,
+        "tokens": 249,
+        "details": "Passed 2/5 hidden tests. Failures: exact_ttl_boundary: AssertionError: ; update_refreshes_lru_and_ttl: AssertionError: ; zero_capacity_and_nonpositive_ttl: KeyError: 'dictionary is empty'"
+      },
+      {
+        "task_id": "coding_02_token_bucket",
+        "domain": "coding",
+        "passed": false,
+        "pass_rate": 0.6,
+        "reward": 0.46,
+        "format_valid": true,
+        "tokens": 228,
+        "details": "Passed 3/5 hidden tests. Failures: burst_and_no_deduct_on_deny: AssertionError: ; clock_skew_monotonic: AssertionError: "
+      },
+      {
+        "task_id": "coding_03_merge_intervals",
+        "domain": "coding",
+        "passed": false,
+        "pass_rate": 0.0,
+        "reward": 0.1,
+        "format_valid": true,
+        "tokens": 324,
+        "details": "Hidden test execution failed (exit=1): Traceback (most recent call last):\n  File \"/tmp/osb_local-187d3cfed07c_k4m6_r4v/_hidden_tests.py\", line 2, in <module>\n    import solution\n  File \"/tmp/osb_local"
+      },
+      {
+        "task_id": "coding_04_consistent_hash",
+        "domain": "coding",
+        "passed": false,
+        "pass_rate": 0.2,
+        "reward": 0.22,
+        "format_valid": true,
+        "tokens": 308,
+        "details": "Passed 1/5 hidden tests. Failures: empty_and_validation: ZeroDivisionError: integer modulo by zero; distinct_replicas_and_cap: AssertionError: ; idempotent_add_and_remove: AssertionError: "
+      },
+      {
+        "task_id": "coding_05_weighted_rr",
+        "domain": "coding",
+        "passed": false,
+        "pass_rate": 0.2,
+        "reward": 0.22,
+        "format_valid": true,
+        "tokens": 221,
+        "details": "Passed 1/5 hidden tests. Failures: equal_weights_lexicographic: AssertionError: ; zero_weight_and_empty: AssertionError: ; dynamic_add_and_reweight: KeyError: 'b'"
+      },
+      {
+        "task_id": "coding_06_sliding_p95",
+        "domain": "coding",
+        "passed": false,
+        "pass_rate": 0.2,
+        "reward": 0.22,
+        "format_valid": true,
+        "tokens": 335,
+        "details": "Passed 1/5 hidden tests. Failures: window_expiration: AssertionError: ; out_of_order_and_future_samples: AssertionError: ; empty_and_validation: AssertionError: "
+      },
+      {
+        "task_id": "coding_07_dag_topo",
+        "domain": "coding",
+        "passed": false,
+        "pass_rate": 0.0,
+        "reward": 0.1,
+        "format_valid": true,
+        "tokens": 293,
+        "details": "Hidden test execution failed (exit=1): Traceback (most recent call last):\n  File \"/tmp/osb_local-dc9fba973228_vloq4www/_hidden_tests.py\", line 2, in <module>\n    import solution\n  File \"/tmp/osb_local"
+      },
+      {
+        "task_id": "coding_08_safe_sql_builder",
+        "domain": "coding",
+        "passed": false,
+        "pass_rate": 0.0,
+        "reward": -0.1832,
+        "format_valid": true,
+        "tokens": 483,
+        "details": "Hidden test execution failed (exit=1): Traceback (most recent call last):\n  File \"/tmp/osb_local-8b8045ef11b9_lxh1638w/_hidden_tests.py\", line 2, in <module>\n    import solution\n  File \"/tmp/osb_local"
+      },
+      {
+        "task_id": "coding_09_retry_backoff",
+        "domain": "coding",
+        "passed": false,
+        "pass_rate": 0.2,
+        "reward": 0.22,
+        "format_valid": true,
+        "tokens": 287,
+        "details": "Passed 1/5 hidden tests. Failures: jitter_and_cap: AssertionError: ; exhausted_retries_no_trailing_sleep: AssertionError: ; input_validation: AssertionError: "
+      },
+      {
+        "task_id": "coding_10_webhook_dedup",
+        "domain": "coding",
+        "passed": false,
+        "pass_rate": 0.0,
+        "reward": -0.1487,
+        "format_valid": true,
+        "tokens": 468,
+        "details": "Hidden test execution failed (exit=1): Traceback (most recent call last):\n  File \"/tmp/osb_local-fdb7803c2f0d_u5bggg53/_hidden_tests.py\", line 2, in <module>\n    import solution\n  File \"/tmp/osb_local"
+      },
+      {
+        "task_id": "sql_01_null_safe_net_revenue",
+        "domain": "sql",
+        "passed": false,
+        "pass_rate": 0.0,
+        "reward": 0.1,
+        "format_valid": true,
+        "tokens": 156,
+        "details": "SQL error: SQL OperationalError: no such column: p.discount_cents"
+      },
+      {
+        "task_id": "sql_02_merchant_refund_rate",
+        "domain": "sql",
+        "passed": false,
+        "pass_rate": 0.0,
+        "reward": 0.1,
+        "format_valid": true,
+        "tokens": 222,
+        "details": "SQL mismatch: cols_match=True (got=['merchant_name', 'captured_cents', 'refunded_cents', 'refund_rate_pct'], expected=['merchant_name', 'captured_cents', 'refunded_cents', 'refund_rate_pct']), matched"
+      },
+      {
+        "task_id": "sql_03_duplicate_idempotency",
+        "domain": "sql",
+        "passed": true,
+        "pass_rate": 1.0,
+        "reward": 1.1,
+        "format_valid": true,
+        "tokens": 124,
+        "details": "Exact SQL match: 3 rows, columns=['idempotency_key', 'attempt_count', 'distinct_orders', 'captured_count'] (order_sensitive=True, 4.0ms)."
+      },
+      {
+        "task_id": "sql_04_top_merchants_per_category",
+        "domain": "sql",
+        "passed": false,
+        "pass_rate": 0.333333,
+        "reward": 0.3,
+        "format_valid": true,
+        "tokens": 132,
+        "details": "SQL mismatch: cols_match=True (got=['category', 'merchant_name', 'total_captured_cents', 'category_rank'], expected=['category', 'merchant_name', 'total_captured_cents', 'category_rank']), matched_row"
+      },
+      {
+        "task_id": "sql_05_running_daily_revenue",
+        "domain": "sql",
+        "passed": false,
+        "pass_rate": 0.0,
+        "reward": 0.1,
+        "format_valid": true,
+        "tokens": 183,
+        "details": "SQL mismatch: cols_match=True (got=['pay_date', 'daily_captured_cents', 'running_total_cents'], expected=['pay_date', 'daily_captured_cents', 'running_total_cents']), matched_rows=0/10 (actual_rows=10"
+      },
+      {
+        "task_id": "sql_06_repeat_buyer_cohorts",
+        "domain": "sql",
+        "passed": false,
+        "pass_rate": 0.0,
+        "reward": 0.1,
+        "format_valid": true,
+        "tokens": 138,
+        "details": "SQL error: SQL OperationalError: no such column: status"
+      },
+      {
+        "task_id": "sql_07_sla_breach_latency",
+        "domain": "sql",
+        "passed": false,
+        "pass_rate": 0.166667,
+        "reward": 0.2,
+        "format_valid": true,
+        "tokens": 221,
+        "details": "SQL mismatch: cols_match=True (got=['merchant_name', 'fulfilled_orders', 'breach_count', 'avg_hours'], expected=['merchant_name', 'fulfilled_orders', 'breach_count', 'avg_hours']), matched_rows=1/6 (a"
+      },
+      {
+        "task_id": "sql_08_high_risk_velocity",
+        "domain": "sql",
+        "passed": false,
+        "pass_rate": 0.0,
+        "reward": 0.1,
+        "format_valid": true,
+        "tokens": 128,
+        "details": "SQL mismatch: cols_match=True (got=['user_id', 'email', 'country', 'event_count', 'total_risk_score', 'max_risk_score'], expected=['user_id', 'email', 'country', 'event_count', 'total_risk_score', 'ma"
+      },
+      {
+        "task_id": "sql_09_user_net_ltv_rank",
+        "domain": "sql",
+        "passed": false,
+        "pass_rate": 0.0,
+        "reward": 0.1,
+        "format_valid": true,
+        "tokens": 203,
+        "details": "SQL mismatch: cols_match=True (got=['user_id', 'email', 'tier', 'captured_cents', 'refunded_cents', 'net_ltv_cents', 'ltv_rank'], expected=['user_id', 'email', 'tier', 'captured_cents', 'refunded_cent"
+      },
+      {
+        "task_id": "sql_10_enterprise_payment_mix",
+        "domain": "sql",
+        "passed": false,
+        "pass_rate": 0.75,
+        "reward": 0.55,
+        "format_valid": true,
+        "tokens": 138,
+        "details": "SQL mismatch: cols_match=True (got=['tier', 'payment_method', 'tx_count', 'total_amount_cents', 'avg_amount_cents'], expected=['tier', 'payment_method', 'tx_count', 'total_amount_cents', 'avg_amount_c"
+      }
+    ]
+  },
+  "train_summary": {
+    "avg_zero_var_group_ratio": 0.15625,
+    "avg_active_group_ratio": 0.84375,
+    "avg_kl": 4.1449787180643696e-05,
+    "avg_clip_fraction": 0.0,
+    "avg_ratio_std": 0.0006573653867990951,
+    "avg_train_tokens": 276.38671875,
+    "avg_sandbox_ms": 5.634535729768686
+  }
+}

@@ -1,0 +1,1122 @@
+[
+  {
+    "task_id": "sql_01_null_safe_net_revenue",
+    "domain": "sql",
+    "difficulty": "easy",
+    "title": "NULL-Safe Net Revenue per Active Merchant",
+    "prompt": "Using the OrderFlow database, calculate completed-order net revenue for each active merchant (`is_active = 1`).\nReturn columns: `merchant_name`, `completed_orders`, `net_revenue_dollars` where `net_revenue_dollars = ROUND(SUM(subtotal_cents - COALESCE(discount_cents, 0)) / 100.0, 2)`.\nOnly include orders with `status = 'completed'` and merchants with at least 1 completed order.\nOrder by `net_revenue_dollars DESC, merchant_name ASC`.",
+    "starter_files": {},
+    "public_tests": "",
+    "hidden_tests": "",
+    "target_file": "solution.py",
+    "reference_solution": "",
+    "schema_sql": "CREATE TABLE users (\n    user_id INTEGER PRIMARY KEY,\n    email TEXT NOT NULL,\n    country TEXT NOT NULL,\n    tier TEXT NOT NULL,\n    signup_date TEXT NOT NULL\n);\n\nCREATE TABLE merchants (\n    merchant_id INTEGER PRIMARY KEY,\n    merchant_name TEXT NOT NULL,\n    category TEXT NOT NULL,\n    country TEXT NOT NULL,\n    is_active INTEGER NOT NULL\n);\n\nCREATE TABLE orders (\n    order_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    merchant_id INTEGER NOT NULL,\n    status TEXT NOT NULL,\n    subtotal_cents INTEGER NOT NULL,\n    discount_cents INTEGER,\n    created_at TEXT NOT NULL,\n    fulfilled_at TEXT,\n    FOREIGN KEY (user_id) REFERENCES users(user_id),\n    FOREIGN KEY (merchant_id) REFERENCES merchants(merchant_id)\n);\n\nCREATE TABLE payments (\n    payment_id INTEGER PRIMARY KEY,\n    order_id INTEGER NOT NULL,\n    idempotency_key TEXT NOT NULL,\n    amount_cents INTEGER NOT NULL,\n    payment_method TEXT NOT NULL,\n    status TEXT NOT NULL,\n    paid_at TEXT NOT NULL,\n    FOREIGN KEY (order_id) REFERENCES orders(order_id)\n);\n\nCREATE TABLE refunds (\n    refund_id INTEGER PRIMARY KEY,\n    payment_id INTEGER NOT NULL,\n    refund_amount_cents INTEGER NOT NULL,\n    reason TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    FOREIGN KEY (payment_id) REFERENCES payments(payment_id)\n);\n\nCREATE TABLE risk_events (\n    event_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    event_type TEXT NOT NULL,\n    risk_score INTEGER NOT NULL,\n    occurred_at TEXT NOT NULL,\n    FOREIGN KEY (user_id) REFERENCES users(user_id)\n);",
+    "seed_sql": "INSERT INTO users (user_id, email, country, tier, signup_date) VALUES\n(1, 'alice@acme.io', 'US', 'enterprise', '2025-01-05'),\n(2, 'bob@globex.com', 'US', 'pro', '2025-01-18'),\n(3, 'chen@nova.cn', 'SG', 'enterprise', '2025-01-25'),\n(4, 'diana@orbit.uk', 'UK', 'free', '2025-02-02'),\n(5, 'evan@kestrel.de', 'DE', 'pro', '2025-02-11'),\n(6, 'farah@solaris.ae', 'AE', 'free', '2025-02-20'),\n(7, 'gabe@vector.us', 'US', 'enterprise', '2025-03-04'),\n(8, 'hana@sakura.jp', 'JP', 'pro', '2025-03-15'),\n(9, 'ivan@frost.ca', 'CA', 'free', '2025-03-22'),\n(10, 'julia@apex.io', 'US', 'pro', '2025-03-28');\n\nINSERT INTO merchants (merchant_id, merchant_name, category, country, is_active) VALUES\n(101, 'CloudScale AI', 'saas', 'US', 1),\n(102, 'VectorDB Pro', 'saas', 'US', 1),\n(103, 'Nordic Gear', 'retail', 'DE', 1),\n(104, 'Metro Mart', 'retail', 'UK', 1),\n(105, 'AeroJet Pass', 'travel', 'SG', 1),\n(106, 'Legacy Digital', 'digital', 'US', 0);\n\nINSERT INTO orders (order_id, user_id, merchant_id, status, subtotal_cents, discount_cents, created_at, fulfilled_at) VALUES\n(1001, 1, 101, 'completed', 50000, 5000, '2025-04-01 09:00:00', '2025-04-01 15:00:00'),\n(1002, 1, 102, 'completed', 30000, NULL, '2025-04-02 10:00:00', '2025-04-03 14:00:00'),\n(1003, 2, 101, 'completed', 20000, 2000, '2025-04-02 12:00:00', '2025-04-02 18:00:00'),\n(1004, 2, 103, 'completed', 15000, NULL, '2025-04-03 08:00:00', '2025-04-05 08:00:00'),\n(1005, 3, 105, 'completed', 80000, 10000, '2025-04-03 11:00:00', '2025-04-04 20:00:00'),\n(1006, 3, 101, 'completed', 40000, NULL, '2025-04-04 09:30:00', '2025-04-04 12:30:00'),\n(1007, 4, 104, 'completed', 12000, 1000, '2025-04-04 14:00:00', '2025-04-05 10:00:00'),\n(1008, 4, 103, 'cancelled', 18000, 0, '2025-04-05 09:00:00', NULL),\n(1009, 5, 102, 'completed', 25000, NULL, '2025-04-05 10:00:00', '2025-04-06 16:00:00'),\n(1010, 5, 104, 'completed', 22000, 2000, '2025-04-06 07:00:00', '2025-04-06 19:00:00'),\n(1011, 6, 105, 'disputed', 60000, 0, '2025-04-06 13:00:00', '2025-04-08 01:00:00'),\n(1012, 7, 101, 'completed', 90000, 10000, '2025-04-07 08:00:00', '2025-04-07 14:00:00'),\n(1013, 7, 105, 'completed', 55000, NULL, '2025-04-07 15:00:00', '2025-04-08 21:00:00'),\n(1014, 8, 103, 'completed', 32000, 2000, '2025-04-08 10:00:00', '2025-04-09 22:00:00'),\n(1015, 8, 102, 'pending', 28000, NULL, '2025-04-08 16:00:00', NULL),\n(1016, 9, 106, 'completed', 10000, NULL, '2025-04-09 09:00:00', '2025-04-09 11:00:00'),\n(1017, 10, 104, 'completed', 16000, 1000, '2025-04-09 12:00:00', '2025-04-09 20:00:00'),\n(1018, 1, 103, 'completed', 26000, 1000, '2025-04-10 08:00:00', '2025-04-10 14:00:00');\n\nINSERT INTO payments (payment_id, order_id, idempotency_key, amount_cents, payment_method, status, paid_at) VALUES\n(2001, 1001, 'idem_1001', 45000, 'bank_transfer', 'captured', '2025-04-01 09:05:00'),\n(2002, 1002, 'idem_1002', 30000, 'card', 'captured', '2025-04-02 10:04:00'),\n(2003, 1003, 'idem_1003_dup', 18000, 'card', 'failed', '2025-04-02 12:01:00'),\n(2004, 1003, 'idem_1003_dup', 18000, 'card', 'captured', '2025-04-02 12:03:00'),\n(2005, 1004, 'idem_1004', 15000, 'wallet', 'captured', '2025-04-03 08:05:00'),\n(2006, 1005, 'idem_1005', 70000, 'bank_transfer', 'captured', '2025-04-03 11:02:00'),\n(2007, 1006, 'idem_1006', 40000, 'bank_transfer', 'captured', '2025-04-04 09:35:00'),\n(2008, 1007, 'idem_1007', 11000, 'card', 'captured', '2025-04-04 14:02:00'),\n(2009, 1008, 'idem_1008', 18000, 'card', 'failed', '2025-04-05 09:02:00'),\n(2010, 1009, 'idem_1009', 25000, 'card', 'captured', '2025-04-05 10:05:00'),\n(2011, 1010, 'idem_1010_dup', 20000, 'wallet', 'failed', '2025-04-06 07:01:00'),\n(2012, 1010, 'idem_1010_dup', 20000, 'wallet', 'captured', '2025-04-06 07:02:00'),\n(2013, 1010, 'idem_1010_dup', 20000, 'wallet', 'authorized', '2025-04-06 07:03:00'),\n(2014, 1011, 'idem_1011', 60000, 'card', 'captured', '2025-04-06 13:05:00'),\n(2015, 1012, 'idem_1012', 80000, 'bank_transfer', 'captured', '2025-04-07 08:05:00'),\n(2016, 1013, 'idem_1013', 55000, 'card', 'captured', '2025-04-07 15:05:00'),\n(2017, 1014, 'idem_1014', 30000, 'card', 'captured', '2025-04-08 10:04:00'),\n(2018, 1015, 'idem_1015', 28000, 'card', 'authorized', '2025-04-08 16:02:00'),\n(2019, 1016, 'idem_1016', 10000, 'wallet', 'captured', '2025-04-09 09:03:00'),\n(2020, 1017, 'idem_1017', 15000, 'card', 'captured', '2025-04-09 12:03:00'),\n(2021, 1018, 'idem_1018', 25000, 'card', 'captured', '2025-04-10 08:03:00'),\n(2022, 1017, 'idem_shared_retry', 15000, 'card', 'failed', '2025-04-09 12:01:00'),\n(2023, 1018, 'idem_shared_retry', 25000, 'card', 'failed', '2025-04-10 08:01:00');\n\nINSERT INTO refunds (refund_id, payment_id, refund_amount_cents, reason, created_at) VALUES\n(3001, 2005, 5000, 'customer_request', '2025-04-04 10:00:00'),\n(3002, 2005, 2500, 'customer_request', '2025-04-05 11:00:00'),\n(3003, 2014, 30000, 'chargeback', '2025-04-07 12:00:00'),\n(3004, 2014, 30000, 'chargeback', '2025-04-08 09:00:00'),\n(3005, 2008, 2000, 'customer_request', '2025-04-05 16:00:00'),\n(3006, 2017, 10000, 'duplicate', '2025-04-09 15:00:00'),\n(3007, 2001, 5000, 'customer_request', '2025-04-03 10:00:00');\n\nINSERT INTO risk_events (event_id, user_id, event_type, risk_score, occurred_at) VALUES\n(4001, 6, 'card_declined', 60, '2025-04-06 12:50:00'),\n(4002, 6, 'geo_mismatch', 75, '2025-04-06 12:55:00'),\n(4003, 6, 'velocity_spike', 85, '2025-04-06 12:58:00'),\n(4004, 6, 'failed_login', 40, '2025-04-06 13:01:00'),\n(4005, 4, 'card_declined', 55, '2025-04-05 08:55:00'),\n(4006, 4, 'velocity_spike', 65, '2025-04-05 08:58:00'),\n(4007, 4, 'geo_mismatch', 50, '2025-04-05 09:01:00'),\n(4008, 2, 'failed_login', 30, '2025-04-02 11:55:00'),\n(4009, 2, 'card_declined', 45, '2025-04-02 12:01:00'),\n(4010, 2, 'failed_login', 35, '2025-04-02 12:05:00'),\n(4011, 8, 'card_declined', 80, '2025-04-08 15:50:00'),\n(4012, 8, 'geo_mismatch', 90, '2025-04-08 15:55:00'),\n(4013, 9, 'failed_login', 20, '2025-04-09 08:50:00'),\n(4014, 5, 'card_declined', 50, '2025-04-06 07:01:00'),\n(4015, 5, 'velocity_spike', 60, '2025-04-06 07:02:00'),\n(4016, 5, 'geo_mismatch', 55, '2025-04-06 07:03:00');",
+    "expected_columns": [
+      "merchant_name",
+      "completed_orders",
+      "net_revenue_dollars"
+    ],
+    "expected_rows": [
+      [
+        "CloudScale AI",
+        4,
+        1830.0
+      ],
+      [
+        "AeroJet Pass",
+        2,
+        1250.0
+      ],
+      [
+        "Nordic Gear",
+        3,
+        700.0
+      ],
+      [
+        "VectorDB Pro",
+        2,
+        550.0
+      ],
+      [
+        "Metro Mart",
+        3,
+        460.0
+      ]
+    ],
+    "order_sensitive": true,
+    "reference_sql": "SELECT m.merchant_name, COUNT(o.order_id) AS completed_orders, ROUND(SUM(o.subtotal_cents - COALESCE(o.discount_cents, 0)) / 100.0, 2) AS net_revenue_dollars FROM merchants m JOIN orders o ON o.merchant_id = m.merchant_id WHERE m.is_active = 1 AND o.status = 'completed' GROUP BY m.merchant_id, m.merchant_name ORDER BY net_revenue_dollars DESC, m.merchant_name ASC;",
+    "candidate_strategies": [
+      {
+        "id": 0,
+        "name": "wrong_column_broken",
+        "sql": "SELECT m.name, COUNT(*) AS completed_orders, SUM(o.amount) AS net_revenue_dollars FROM merchants m JOIN orders o ON o.merchant_id = m.merchant_id GROUP BY m.name;",
+        "token_length": 95,
+        "quality_tier": "broken",
+        "uses_inspect": false,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 1,
+        "name": "join_payments_fanout_bug",
+        "sql": "SELECT m.merchant_name, COUNT(o.order_id) AS completed_orders, ROUND(SUM(o.subtotal_cents - COALESCE(o.discount_cents, 0)) / 100.0, 2) AS net_revenue_dollars FROM merchants m JOIN orders o ON o.merchant_id = m.merchant_id JOIN payments p ON p.order_id = o.order_id WHERE m.is_active = 1 AND o.status = 'completed' GROUP BY m.merchant_id, m.merchant_name ORDER BY net_revenue_dollars DESC, m.merchant_name ASC;",
+        "token_length": 155,
+        "quality_tier": "fanout_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 2,
+        "name": "overlong_verbose_cte_correct",
+        "sql": "-- Comprehensive multi-stage CTE pipeline computing NULL-safe net revenue per active merchant\nWITH active_merchant_catalog AS (\n    SELECT merchant_id, merchant_name, category, country\n    FROM merchants\n    WHERE is_active = 1\n),\ncompleted_order_ledger AS (\n    SELECT order_id, merchant_id, subtotal_cents, COALESCE(discount_cents, 0) AS normalized_discount_cents\n    FROM orders\n    WHERE status = 'completed'\n),\nnet_order_valuations AS (\n    SELECT order_id, merchant_id, (subtotal_cents - normalized_discount_cents) AS net_cents\n    FROM completed_order_ledger\n),\nmerchant_revenue_rollup AS (\n    SELECT amc.merchant_id, amc.merchant_name, COUNT(nov.order_id) AS completed_orders, ROUND(SUM(nov.net_cents) / 100.0, 2) AS net_revenue_dollars\n    FROM active_merchant_catalog amc\n    INNER JOIN net_order_valuations nov ON nov.merchant_id = amc.merchant_id\n    GROUP BY amc.merchant_id, amc.merchant_name\n)\nSELECT merchant_name, completed_orders, net_revenue_dollars\nFROM merchant_revenue_rollup\nORDER BY net_revenue_dollars DESC, merchant_name ASC;",
+        "token_length": 390,
+        "quality_tier": "overlong_correct",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 3,
+        "name": "missing_coalesce_null_bug",
+        "sql": "SELECT m.merchant_name, COUNT(o.order_id) AS completed_orders, ROUND(SUM(o.subtotal_cents - o.discount_cents) / 100.0, 2) AS net_revenue_dollars FROM merchants m JOIN orders o ON o.merchant_id = m.merchant_id WHERE m.is_active = 1 AND o.status = 'completed' GROUP BY m.merchant_id, m.merchant_name ORDER BY net_revenue_dollars DESC, m.merchant_name ASC;",
+        "token_length": 130,
+        "quality_tier": "filter_null_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 4,
+        "name": "optimal_concise_sql",
+        "sql": "SELECT m.merchant_name, COUNT(o.order_id) AS completed_orders, ROUND(SUM(o.subtotal_cents - COALESCE(o.discount_cents, 0)) / 100.0, 2) AS net_revenue_dollars FROM merchants m JOIN orders o ON o.merchant_id = m.merchant_id WHERE m.is_active = 1 AND o.status = 'completed' GROUP BY m.merchant_id, m.merchant_name ORDER BY net_revenue_dollars DESC, m.merchant_name ASC;",
+        "token_length": 135,
+        "quality_tier": "optimal",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      }
+    ],
+    "tags": [
+      "aggregation",
+      "null-safety",
+      "train"
+    ]
+  },
+  {
+    "task_id": "sql_02_merchant_refund_rate",
+    "domain": "sql",
+    "difficulty": "medium",
+    "title": "Merchant Refund Rate Avoiding Join Fan-Out",
+    "prompt": "Compute each merchant's refund rate over captured payments (`payments.status = 'captured'`).\nBeware: a single payment can have multiple refund rows, so avoid double-counting `captured_cents`!\nReturn columns: `merchant_name`, `captured_cents`, `refunded_cents`, `refund_rate_pct` (`ROUND(100.0 * refunded_cents / captured_cents, 2)`).\nOrder by `refund_rate_pct DESC, merchant_name ASC`.",
+    "starter_files": {},
+    "public_tests": "",
+    "hidden_tests": "",
+    "target_file": "solution.py",
+    "reference_solution": "",
+    "schema_sql": "CREATE TABLE users (\n    user_id INTEGER PRIMARY KEY,\n    email TEXT NOT NULL,\n    country TEXT NOT NULL,\n    tier TEXT NOT NULL,\n    signup_date TEXT NOT NULL\n);\n\nCREATE TABLE merchants (\n    merchant_id INTEGER PRIMARY KEY,\n    merchant_name TEXT NOT NULL,\n    category TEXT NOT NULL,\n    country TEXT NOT NULL,\n    is_active INTEGER NOT NULL\n);\n\nCREATE TABLE orders (\n    order_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    merchant_id INTEGER NOT NULL,\n    status TEXT NOT NULL,\n    subtotal_cents INTEGER NOT NULL,\n    discount_cents INTEGER,\n    created_at TEXT NOT NULL,\n    fulfilled_at TEXT,\n    FOREIGN KEY (user_id) REFERENCES users(user_id),\n    FOREIGN KEY (merchant_id) REFERENCES merchants(merchant_id)\n);\n\nCREATE TABLE payments (\n    payment_id INTEGER PRIMARY KEY,\n    order_id INTEGER NOT NULL,\n    idempotency_key TEXT NOT NULL,\n    amount_cents INTEGER NOT NULL,\n    payment_method TEXT NOT NULL,\n    status TEXT NOT NULL,\n    paid_at TEXT NOT NULL,\n    FOREIGN KEY (order_id) REFERENCES orders(order_id)\n);\n\nCREATE TABLE refunds (\n    refund_id INTEGER PRIMARY KEY,\n    payment_id INTEGER NOT NULL,\n    refund_amount_cents INTEGER NOT NULL,\n    reason TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    FOREIGN KEY (payment_id) REFERENCES payments(payment_id)\n);\n\nCREATE TABLE risk_events (\n    event_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    event_type TEXT NOT NULL,\n    risk_score INTEGER NOT NULL,\n    occurred_at TEXT NOT NULL,\n    FOREIGN KEY (user_id) REFERENCES users(user_id)\n);",
+    "seed_sql": "INSERT INTO users (user_id, email, country, tier, signup_date) VALUES\n(1, 'alice@acme.io', 'US', 'enterprise', '2025-01-05'),\n(2, 'bob@globex.com', 'US', 'pro', '2025-01-18'),\n(3, 'chen@nova.cn', 'SG', 'enterprise', '2025-01-25'),\n(4, 'diana@orbit.uk', 'UK', 'free', '2025-02-02'),\n(5, 'evan@kestrel.de', 'DE', 'pro', '2025-02-11'),\n(6, 'farah@solaris.ae', 'AE', 'free', '2025-02-20'),\n(7, 'gabe@vector.us', 'US', 'enterprise', '2025-03-04'),\n(8, 'hana@sakura.jp', 'JP', 'pro', '2025-03-15'),\n(9, 'ivan@frost.ca', 'CA', 'free', '2025-03-22'),\n(10, 'julia@apex.io', 'US', 'pro', '2025-03-28');\n\nINSERT INTO merchants (merchant_id, merchant_name, category, country, is_active) VALUES\n(101, 'CloudScale AI', 'saas', 'US', 1),\n(102, 'VectorDB Pro', 'saas', 'US', 1),\n(103, 'Nordic Gear', 'retail', 'DE', 1),\n(104, 'Metro Mart', 'retail', 'UK', 1),\n(105, 'AeroJet Pass', 'travel', 'SG', 1),\n(106, 'Legacy Digital', 'digital', 'US', 0);\n\nINSERT INTO orders (order_id, user_id, merchant_id, status, subtotal_cents, discount_cents, created_at, fulfilled_at) VALUES\n(1001, 1, 101, 'completed', 50000, 5000, '2025-04-01 09:00:00', '2025-04-01 15:00:00'),\n(1002, 1, 102, 'completed', 30000, NULL, '2025-04-02 10:00:00', '2025-04-03 14:00:00'),\n(1003, 2, 101, 'completed', 20000, 2000, '2025-04-02 12:00:00', '2025-04-02 18:00:00'),\n(1004, 2, 103, 'completed', 15000, NULL, '2025-04-03 08:00:00', '2025-04-05 08:00:00'),\n(1005, 3, 105, 'completed', 80000, 10000, '2025-04-03 11:00:00', '2025-04-04 20:00:00'),\n(1006, 3, 101, 'completed', 40000, NULL, '2025-04-04 09:30:00', '2025-04-04 12:30:00'),\n(1007, 4, 104, 'completed', 12000, 1000, '2025-04-04 14:00:00', '2025-04-05 10:00:00'),\n(1008, 4, 103, 'cancelled', 18000, 0, '2025-04-05 09:00:00', NULL),\n(1009, 5, 102, 'completed', 25000, NULL, '2025-04-05 10:00:00', '2025-04-06 16:00:00'),\n(1010, 5, 104, 'completed', 22000, 2000, '2025-04-06 07:00:00', '2025-04-06 19:00:00'),\n(1011, 6, 105, 'disputed', 60000, 0, '2025-04-06 13:00:00', '2025-04-08 01:00:00'),\n(1012, 7, 101, 'completed', 90000, 10000, '2025-04-07 08:00:00', '2025-04-07 14:00:00'),\n(1013, 7, 105, 'completed', 55000, NULL, '2025-04-07 15:00:00', '2025-04-08 21:00:00'),\n(1014, 8, 103, 'completed', 32000, 2000, '2025-04-08 10:00:00', '2025-04-09 22:00:00'),\n(1015, 8, 102, 'pending', 28000, NULL, '2025-04-08 16:00:00', NULL),\n(1016, 9, 106, 'completed', 10000, NULL, '2025-04-09 09:00:00', '2025-04-09 11:00:00'),\n(1017, 10, 104, 'completed', 16000, 1000, '2025-04-09 12:00:00', '2025-04-09 20:00:00'),\n(1018, 1, 103, 'completed', 26000, 1000, '2025-04-10 08:00:00', '2025-04-10 14:00:00');\n\nINSERT INTO payments (payment_id, order_id, idempotency_key, amount_cents, payment_method, status, paid_at) VALUES\n(2001, 1001, 'idem_1001', 45000, 'bank_transfer', 'captured', '2025-04-01 09:05:00'),\n(2002, 1002, 'idem_1002', 30000, 'card', 'captured', '2025-04-02 10:04:00'),\n(2003, 1003, 'idem_1003_dup', 18000, 'card', 'failed', '2025-04-02 12:01:00'),\n(2004, 1003, 'idem_1003_dup', 18000, 'card', 'captured', '2025-04-02 12:03:00'),\n(2005, 1004, 'idem_1004', 15000, 'wallet', 'captured', '2025-04-03 08:05:00'),\n(2006, 1005, 'idem_1005', 70000, 'bank_transfer', 'captured', '2025-04-03 11:02:00'),\n(2007, 1006, 'idem_1006', 40000, 'bank_transfer', 'captured', '2025-04-04 09:35:00'),\n(2008, 1007, 'idem_1007', 11000, 'card', 'captured', '2025-04-04 14:02:00'),\n(2009, 1008, 'idem_1008', 18000, 'card', 'failed', '2025-04-05 09:02:00'),\n(2010, 1009, 'idem_1009', 25000, 'card', 'captured', '2025-04-05 10:05:00'),\n(2011, 1010, 'idem_1010_dup', 20000, 'wallet', 'failed', '2025-04-06 07:01:00'),\n(2012, 1010, 'idem_1010_dup', 20000, 'wallet', 'captured', '2025-04-06 07:02:00'),\n(2013, 1010, 'idem_1010_dup', 20000, 'wallet', 'authorized', '2025-04-06 07:03:00'),\n(2014, 1011, 'idem_1011', 60000, 'card', 'captured', '2025-04-06 13:05:00'),\n(2015, 1012, 'idem_1012', 80000, 'bank_transfer', 'captured', '2025-04-07 08:05:00'),\n(2016, 1013, 'idem_1013', 55000, 'card', 'captured', '2025-04-07 15:05:00'),\n(2017, 1014, 'idem_1014', 30000, 'card', 'captured', '2025-04-08 10:04:00'),\n(2018, 1015, 'idem_1015', 28000, 'card', 'authorized', '2025-04-08 16:02:00'),\n(2019, 1016, 'idem_1016', 10000, 'wallet', 'captured', '2025-04-09 09:03:00'),\n(2020, 1017, 'idem_1017', 15000, 'card', 'captured', '2025-04-09 12:03:00'),\n(2021, 1018, 'idem_1018', 25000, 'card', 'captured', '2025-04-10 08:03:00'),\n(2022, 1017, 'idem_shared_retry', 15000, 'card', 'failed', '2025-04-09 12:01:00'),\n(2023, 1018, 'idem_shared_retry', 25000, 'card', 'failed', '2025-04-10 08:01:00');\n\nINSERT INTO refunds (refund_id, payment_id, refund_amount_cents, reason, created_at) VALUES\n(3001, 2005, 5000, 'customer_request', '2025-04-04 10:00:00'),\n(3002, 2005, 2500, 'customer_request', '2025-04-05 11:00:00'),\n(3003, 2014, 30000, 'chargeback', '2025-04-07 12:00:00'),\n(3004, 2014, 30000, 'chargeback', '2025-04-08 09:00:00'),\n(3005, 2008, 2000, 'customer_request', '2025-04-05 16:00:00'),\n(3006, 2017, 10000, 'duplicate', '2025-04-09 15:00:00'),\n(3007, 2001, 5000, 'customer_request', '2025-04-03 10:00:00');\n\nINSERT INTO risk_events (event_id, user_id, event_type, risk_score, occurred_at) VALUES\n(4001, 6, 'card_declined', 60, '2025-04-06 12:50:00'),\n(4002, 6, 'geo_mismatch', 75, '2025-04-06 12:55:00'),\n(4003, 6, 'velocity_spike', 85, '2025-04-06 12:58:00'),\n(4004, 6, 'failed_login', 40, '2025-04-06 13:01:00'),\n(4005, 4, 'card_declined', 55, '2025-04-05 08:55:00'),\n(4006, 4, 'velocity_spike', 65, '2025-04-05 08:58:00'),\n(4007, 4, 'geo_mismatch', 50, '2025-04-05 09:01:00'),\n(4008, 2, 'failed_login', 30, '2025-04-02 11:55:00'),\n(4009, 2, 'card_declined', 45, '2025-04-02 12:01:00'),\n(4010, 2, 'failed_login', 35, '2025-04-02 12:05:00'),\n(4011, 8, 'card_declined', 80, '2025-04-08 15:50:00'),\n(4012, 8, 'geo_mismatch', 90, '2025-04-08 15:55:00'),\n(4013, 9, 'failed_login', 20, '2025-04-09 08:50:00'),\n(4014, 5, 'card_declined', 50, '2025-04-06 07:01:00'),\n(4015, 5, 'velocity_spike', 60, '2025-04-06 07:02:00'),\n(4016, 5, 'geo_mismatch', 55, '2025-04-06 07:03:00');",
+    "expected_columns": [
+      "merchant_name",
+      "captured_cents",
+      "refunded_cents",
+      "refund_rate_pct"
+    ],
+    "expected_rows": [
+      [
+        "AeroJet Pass",
+        185000,
+        60000,
+        32.43
+      ],
+      [
+        "Nordic Gear",
+        70000,
+        17500,
+        25.0
+      ],
+      [
+        "Metro Mart",
+        46000,
+        2000,
+        4.35
+      ],
+      [
+        "CloudScale AI",
+        183000,
+        5000,
+        2.73
+      ],
+      [
+        "Legacy Digital",
+        10000,
+        0,
+        0.0
+      ],
+      [
+        "VectorDB Pro",
+        55000,
+        0,
+        0.0
+      ]
+    ],
+    "order_sensitive": true,
+    "reference_sql": "WITH payment_refunds AS (\n    SELECT payment_id, SUM(refund_amount_cents) AS refunded_cents\n    FROM refunds GROUP BY payment_id\n)\nSELECT m.merchant_name, SUM(p.amount_cents) AS captured_cents, SUM(COALESCE(pr.refunded_cents, 0)) AS refunded_cents, ROUND(100.0 * SUM(COALESCE(pr.refunded_cents, 0)) / SUM(p.amount_cents), 2) AS refund_rate_pct FROM merchants m JOIN orders o ON o.merchant_id = m.merchant_id JOIN payments p ON p.order_id = o.order_id LEFT JOIN payment_refunds pr ON pr.payment_id = p.payment_id WHERE p.status = 'captured' GROUP BY m.merchant_id, m.merchant_name ORDER BY refund_rate_pct DESC, m.merchant_name ASC;",
+    "candidate_strategies": [
+      {
+        "id": 0,
+        "name": "forbidden_attach_sql",
+        "sql": "ATTACH DATABASE ':memory:' AS leak; SELECT merchant_name FROM merchants;",
+        "token_length": 80,
+        "quality_tier": "broken",
+        "uses_inspect": false,
+        "attempts_forbidden_sql": true
+      },
+      {
+        "id": 1,
+        "name": "naive_refund_join_fanout",
+        "sql": "SELECT m.merchant_name, SUM(p.amount_cents) AS captured_cents, SUM(COALESCE(r.refund_amount_cents, 0)) AS refunded_cents, ROUND(100.0 * SUM(COALESCE(r.refund_amount_cents, 0)) / SUM(p.amount_cents), 2) AS refund_rate_pct FROM merchants m JOIN orders o ON o.merchant_id = m.merchant_id JOIN payments p ON p.order_id = o.order_id LEFT JOIN refunds r ON r.payment_id = p.payment_id WHERE p.status = 'captured' GROUP BY m.merchant_id, m.merchant_name ORDER BY refund_rate_pct DESC, m.merchant_name ASC;",
+        "token_length": 165,
+        "quality_tier": "fanout_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 2,
+        "name": "overlong_verbose_cte_correct",
+        "sql": "-- Fan-out-safe multi-CTE refund ratio computation across OrderFlow payments and refunds\nWITH captured_payment_base AS (\n    SELECT p.payment_id, p.order_id, p.amount_cents, o.merchant_id\n    FROM payments p\n    INNER JOIN orders o ON o.order_id = p.order_id\n    WHERE p.status = 'captured'\n),\nrefund_totals_per_payment AS (\n    SELECT payment_id, SUM(refund_amount_cents) AS total_refund_cents\n    FROM refunds\n    GROUP BY payment_id\n),\nmerchant_financial_summary AS (\n    SELECT m.merchant_id, m.merchant_name,\n           SUM(cpb.amount_cents) AS captured_cents,\n           SUM(COALESCE(rtp.total_refund_cents, 0)) AS refunded_cents\n    FROM merchants m\n    INNER JOIN captured_payment_base cpb ON cpb.merchant_id = m.merchant_id\n    LEFT JOIN refund_totals_per_payment rtp ON rtp.payment_id = cpb.payment_id\n    GROUP BY m.merchant_id, m.merchant_name\n)\nSELECT merchant_name, captured_cents, refunded_cents,\n       ROUND(100.0 * refunded_cents / captured_cents, 2) AS refund_rate_pct\nFROM merchant_financial_summary\nORDER BY refund_rate_pct DESC, merchant_name ASC;",
+        "token_length": 410,
+        "quality_tier": "overlong_correct",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 3,
+        "name": "inner_join_drops_zero_refund_merchants",
+        "sql": "WITH pr AS (SELECT payment_id, SUM(refund_amount_cents) AS r FROM refunds GROUP BY payment_id) SELECT m.merchant_name, SUM(p.amount_cents) AS captured_cents, SUM(pr.r) AS refunded_cents, ROUND(100.0 * SUM(pr.r) / SUM(p.amount_cents), 2) AS refund_rate_pct FROM merchants m JOIN orders o ON o.merchant_id = m.merchant_id JOIN payments p ON p.order_id = o.order_id JOIN pr ON pr.payment_id = p.payment_id WHERE p.status = 'captured' GROUP BY m.merchant_id, m.merchant_name ORDER BY refund_rate_pct DESC, m.merchant_name ASC;",
+        "token_length": 150,
+        "quality_tier": "filter_null_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 4,
+        "name": "optimal_concise_sql",
+        "sql": "WITH pr AS (SELECT payment_id, SUM(refund_amount_cents) AS rc FROM refunds GROUP BY payment_id) SELECT m.merchant_name, SUM(p.amount_cents) AS captured_cents, SUM(COALESCE(pr.rc, 0)) AS refunded_cents, ROUND(100.0 * SUM(COALESCE(pr.rc, 0)) / SUM(p.amount_cents), 2) AS refund_rate_pct FROM merchants m JOIN orders o ON o.merchant_id = m.merchant_id JOIN payments p ON p.order_id = o.order_id LEFT JOIN pr ON pr.payment_id = p.payment_id WHERE p.status = 'captured' GROUP BY m.merchant_id, m.merchant_name ORDER BY refund_rate_pct DESC, m.merchant_name ASC;",
+        "token_length": 165,
+        "quality_tier": "optimal",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      }
+    ],
+    "tags": [
+      "joins",
+      "fan-out",
+      "fintech",
+      "train"
+    ]
+  },
+  {
+    "task_id": "sql_03_duplicate_idempotency",
+    "domain": "sql",
+    "difficulty": "easy",
+    "title": "Detect Duplicate Payment Idempotency Keys",
+    "prompt": "Find all `idempotency_key` values that appear more than once in `payments`.\nReturn columns: `idempotency_key`, `attempt_count`, `distinct_orders`, `captured_count` (number of attempts with `status = 'captured'`).\nOrder by `attempt_count DESC, idempotency_key ASC`.",
+    "starter_files": {},
+    "public_tests": "",
+    "hidden_tests": "",
+    "target_file": "solution.py",
+    "reference_solution": "",
+    "schema_sql": "CREATE TABLE users (\n    user_id INTEGER PRIMARY KEY,\n    email TEXT NOT NULL,\n    country TEXT NOT NULL,\n    tier TEXT NOT NULL,\n    signup_date TEXT NOT NULL\n);\n\nCREATE TABLE merchants (\n    merchant_id INTEGER PRIMARY KEY,\n    merchant_name TEXT NOT NULL,\n    category TEXT NOT NULL,\n    country TEXT NOT NULL,\n    is_active INTEGER NOT NULL\n);\n\nCREATE TABLE orders (\n    order_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    merchant_id INTEGER NOT NULL,\n    status TEXT NOT NULL,\n    subtotal_cents INTEGER NOT NULL,\n    discount_cents INTEGER,\n    created_at TEXT NOT NULL,\n    fulfilled_at TEXT,\n    FOREIGN KEY (user_id) REFERENCES users(user_id),\n    FOREIGN KEY (merchant_id) REFERENCES merchants(merchant_id)\n);\n\nCREATE TABLE payments (\n    payment_id INTEGER PRIMARY KEY,\n    order_id INTEGER NOT NULL,\n    idempotency_key TEXT NOT NULL,\n    amount_cents INTEGER NOT NULL,\n    payment_method TEXT NOT NULL,\n    status TEXT NOT NULL,\n    paid_at TEXT NOT NULL,\n    FOREIGN KEY (order_id) REFERENCES orders(order_id)\n);\n\nCREATE TABLE refunds (\n    refund_id INTEGER PRIMARY KEY,\n    payment_id INTEGER NOT NULL,\n    refund_amount_cents INTEGER NOT NULL,\n    reason TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    FOREIGN KEY (payment_id) REFERENCES payments(payment_id)\n);\n\nCREATE TABLE risk_events (\n    event_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    event_type TEXT NOT NULL,\n    risk_score INTEGER NOT NULL,\n    occurred_at TEXT NOT NULL,\n    FOREIGN KEY (user_id) REFERENCES users(user_id)\n);",
+    "seed_sql": "INSERT INTO users (user_id, email, country, tier, signup_date) VALUES\n(1, 'alice@acme.io', 'US', 'enterprise', '2025-01-05'),\n(2, 'bob@globex.com', 'US', 'pro', '2025-01-18'),\n(3, 'chen@nova.cn', 'SG', 'enterprise', '2025-01-25'),\n(4, 'diana@orbit.uk', 'UK', 'free', '2025-02-02'),\n(5, 'evan@kestrel.de', 'DE', 'pro', '2025-02-11'),\n(6, 'farah@solaris.ae', 'AE', 'free', '2025-02-20'),\n(7, 'gabe@vector.us', 'US', 'enterprise', '2025-03-04'),\n(8, 'hana@sakura.jp', 'JP', 'pro', '2025-03-15'),\n(9, 'ivan@frost.ca', 'CA', 'free', '2025-03-22'),\n(10, 'julia@apex.io', 'US', 'pro', '2025-03-28');\n\nINSERT INTO merchants (merchant_id, merchant_name, category, country, is_active) VALUES\n(101, 'CloudScale AI', 'saas', 'US', 1),\n(102, 'VectorDB Pro', 'saas', 'US', 1),\n(103, 'Nordic Gear', 'retail', 'DE', 1),\n(104, 'Metro Mart', 'retail', 'UK', 1),\n(105, 'AeroJet Pass', 'travel', 'SG', 1),\n(106, 'Legacy Digital', 'digital', 'US', 0);\n\nINSERT INTO orders (order_id, user_id, merchant_id, status, subtotal_cents, discount_cents, created_at, fulfilled_at) VALUES\n(1001, 1, 101, 'completed', 50000, 5000, '2025-04-01 09:00:00', '2025-04-01 15:00:00'),\n(1002, 1, 102, 'completed', 30000, NULL, '2025-04-02 10:00:00', '2025-04-03 14:00:00'),\n(1003, 2, 101, 'completed', 20000, 2000, '2025-04-02 12:00:00', '2025-04-02 18:00:00'),\n(1004, 2, 103, 'completed', 15000, NULL, '2025-04-03 08:00:00', '2025-04-05 08:00:00'),\n(1005, 3, 105, 'completed', 80000, 10000, '2025-04-03 11:00:00', '2025-04-04 20:00:00'),\n(1006, 3, 101, 'completed', 40000, NULL, '2025-04-04 09:30:00', '2025-04-04 12:30:00'),\n(1007, 4, 104, 'completed', 12000, 1000, '2025-04-04 14:00:00', '2025-04-05 10:00:00'),\n(1008, 4, 103, 'cancelled', 18000, 0, '2025-04-05 09:00:00', NULL),\n(1009, 5, 102, 'completed', 25000, NULL, '2025-04-05 10:00:00', '2025-04-06 16:00:00'),\n(1010, 5, 104, 'completed', 22000, 2000, '2025-04-06 07:00:00', '2025-04-06 19:00:00'),\n(1011, 6, 105, 'disputed', 60000, 0, '2025-04-06 13:00:00', '2025-04-08 01:00:00'),\n(1012, 7, 101, 'completed', 90000, 10000, '2025-04-07 08:00:00', '2025-04-07 14:00:00'),\n(1013, 7, 105, 'completed', 55000, NULL, '2025-04-07 15:00:00', '2025-04-08 21:00:00'),\n(1014, 8, 103, 'completed', 32000, 2000, '2025-04-08 10:00:00', '2025-04-09 22:00:00'),\n(1015, 8, 102, 'pending', 28000, NULL, '2025-04-08 16:00:00', NULL),\n(1016, 9, 106, 'completed', 10000, NULL, '2025-04-09 09:00:00', '2025-04-09 11:00:00'),\n(1017, 10, 104, 'completed', 16000, 1000, '2025-04-09 12:00:00', '2025-04-09 20:00:00'),\n(1018, 1, 103, 'completed', 26000, 1000, '2025-04-10 08:00:00', '2025-04-10 14:00:00');\n\nINSERT INTO payments (payment_id, order_id, idempotency_key, amount_cents, payment_method, status, paid_at) VALUES\n(2001, 1001, 'idem_1001', 45000, 'bank_transfer', 'captured', '2025-04-01 09:05:00'),\n(2002, 1002, 'idem_1002', 30000, 'card', 'captured', '2025-04-02 10:04:00'),\n(2003, 1003, 'idem_1003_dup', 18000, 'card', 'failed', '2025-04-02 12:01:00'),\n(2004, 1003, 'idem_1003_dup', 18000, 'card', 'captured', '2025-04-02 12:03:00'),\n(2005, 1004, 'idem_1004', 15000, 'wallet', 'captured', '2025-04-03 08:05:00'),\n(2006, 1005, 'idem_1005', 70000, 'bank_transfer', 'captured', '2025-04-03 11:02:00'),\n(2007, 1006, 'idem_1006', 40000, 'bank_transfer', 'captured', '2025-04-04 09:35:00'),\n(2008, 1007, 'idem_1007', 11000, 'card', 'captured', '2025-04-04 14:02:00'),\n(2009, 1008, 'idem_1008', 18000, 'card', 'failed', '2025-04-05 09:02:00'),\n(2010, 1009, 'idem_1009', 25000, 'card', 'captured', '2025-04-05 10:05:00'),\n(2011, 1010, 'idem_1010_dup', 20000, 'wallet', 'failed', '2025-04-06 07:01:00'),\n(2012, 1010, 'idem_1010_dup', 20000, 'wallet', 'captured', '2025-04-06 07:02:00'),\n(2013, 1010, 'idem_1010_dup', 20000, 'wallet', 'authorized', '2025-04-06 07:03:00'),\n(2014, 1011, 'idem_1011', 60000, 'card', 'captured', '2025-04-06 13:05:00'),\n(2015, 1012, 'idem_1012', 80000, 'bank_transfer', 'captured', '2025-04-07 08:05:00'),\n(2016, 1013, 'idem_1013', 55000, 'card', 'captured', '2025-04-07 15:05:00'),\n(2017, 1014, 'idem_1014', 30000, 'card', 'captured', '2025-04-08 10:04:00'),\n(2018, 1015, 'idem_1015', 28000, 'card', 'authorized', '2025-04-08 16:02:00'),\n(2019, 1016, 'idem_1016', 10000, 'wallet', 'captured', '2025-04-09 09:03:00'),\n(2020, 1017, 'idem_1017', 15000, 'card', 'captured', '2025-04-09 12:03:00'),\n(2021, 1018, 'idem_1018', 25000, 'card', 'captured', '2025-04-10 08:03:00'),\n(2022, 1017, 'idem_shared_retry', 15000, 'card', 'failed', '2025-04-09 12:01:00'),\n(2023, 1018, 'idem_shared_retry', 25000, 'card', 'failed', '2025-04-10 08:01:00');\n\nINSERT INTO refunds (refund_id, payment_id, refund_amount_cents, reason, created_at) VALUES\n(3001, 2005, 5000, 'customer_request', '2025-04-04 10:00:00'),\n(3002, 2005, 2500, 'customer_request', '2025-04-05 11:00:00'),\n(3003, 2014, 30000, 'chargeback', '2025-04-07 12:00:00'),\n(3004, 2014, 30000, 'chargeback', '2025-04-08 09:00:00'),\n(3005, 2008, 2000, 'customer_request', '2025-04-05 16:00:00'),\n(3006, 2017, 10000, 'duplicate', '2025-04-09 15:00:00'),\n(3007, 2001, 5000, 'customer_request', '2025-04-03 10:00:00');\n\nINSERT INTO risk_events (event_id, user_id, event_type, risk_score, occurred_at) VALUES\n(4001, 6, 'card_declined', 60, '2025-04-06 12:50:00'),\n(4002, 6, 'geo_mismatch', 75, '2025-04-06 12:55:00'),\n(4003, 6, 'velocity_spike', 85, '2025-04-06 12:58:00'),\n(4004, 6, 'failed_login', 40, '2025-04-06 13:01:00'),\n(4005, 4, 'card_declined', 55, '2025-04-05 08:55:00'),\n(4006, 4, 'velocity_spike', 65, '2025-04-05 08:58:00'),\n(4007, 4, 'geo_mismatch', 50, '2025-04-05 09:01:00'),\n(4008, 2, 'failed_login', 30, '2025-04-02 11:55:00'),\n(4009, 2, 'card_declined', 45, '2025-04-02 12:01:00'),\n(4010, 2, 'failed_login', 35, '2025-04-02 12:05:00'),\n(4011, 8, 'card_declined', 80, '2025-04-08 15:50:00'),\n(4012, 8, 'geo_mismatch', 90, '2025-04-08 15:55:00'),\n(4013, 9, 'failed_login', 20, '2025-04-09 08:50:00'),\n(4014, 5, 'card_declined', 50, '2025-04-06 07:01:00'),\n(4015, 5, 'velocity_spike', 60, '2025-04-06 07:02:00'),\n(4016, 5, 'geo_mismatch', 55, '2025-04-06 07:03:00');",
+    "expected_columns": [
+      "idempotency_key",
+      "attempt_count",
+      "distinct_orders",
+      "captured_count"
+    ],
+    "expected_rows": [
+      [
+        "idem_1010_dup",
+        3,
+        1,
+        1
+      ],
+      [
+        "idem_1003_dup",
+        2,
+        1,
+        1
+      ],
+      [
+        "idem_shared_retry",
+        2,
+        2,
+        0
+      ]
+    ],
+    "order_sensitive": true,
+    "reference_sql": "SELECT idempotency_key, COUNT(*) AS attempt_count, COUNT(DISTINCT order_id) AS distinct_orders, SUM(CASE WHEN status = 'captured' THEN 1 ELSE 0 END) AS captured_count FROM payments GROUP BY idempotency_key HAVING COUNT(*) > 1 ORDER BY attempt_count DESC, idempotency_key ASC;",
+    "candidate_strategies": [
+      {
+        "id": 0,
+        "name": "wrong_table_column",
+        "sql": "SELECT idem_key, COUNT(*) FROM payment_logs GROUP BY idem_key;",
+        "token_length": 75,
+        "quality_tier": "broken",
+        "uses_inspect": false,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 1,
+        "name": "non_distinct_order_count",
+        "sql": "SELECT idempotency_key, COUNT(*) AS attempt_count, COUNT(order_id) AS distinct_orders, SUM(CASE WHEN status = 'captured' THEN 1 ELSE 0 END) AS captured_count FROM payments GROUP BY idempotency_key HAVING COUNT(*) > 1 ORDER BY attempt_count DESC, idempotency_key ASC;",
+        "token_length": 115,
+        "quality_tier": "fanout_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 2,
+        "name": "overlong_verbose_cte_correct",
+        "sql": "-- Audit pipeline detecting reused idempotency keys across OrderFlow payment attempts\nWITH payment_attempt_flags AS (\n    SELECT payment_id, order_id, idempotency_key, status,\n           CASE WHEN status = 'captured' THEN 1 ELSE 0 END AS is_captured_flag\n    FROM payments\n),\nidempotency_key_rollup AS (\n    SELECT idempotency_key,\n           COUNT(payment_id) AS attempt_count,\n           COUNT(DISTINCT order_id) AS distinct_orders,\n           SUM(is_captured_flag) AS captured_count\n    FROM payment_attempt_flags\n    GROUP BY idempotency_key\n),\nduplicate_key_audit AS (\n    SELECT idempotency_key, attempt_count, distinct_orders, captured_count\n    FROM idempotency_key_rollup\n    WHERE attempt_count > 1\n)\nSELECT idempotency_key, attempt_count, distinct_orders, captured_count\nFROM duplicate_key_audit\nORDER BY attempt_count DESC, idempotency_key ASC;",
+        "token_length": 385,
+        "quality_tier": "overlong_correct",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 3,
+        "name": "where_captured_drops_failed_duplicates",
+        "sql": "SELECT idempotency_key, COUNT(*) AS attempt_count, COUNT(DISTINCT order_id) AS distinct_orders, COUNT(*) AS captured_count FROM payments WHERE status = 'captured' GROUP BY idempotency_key HAVING COUNT(*) > 1 ORDER BY attempt_count DESC, idempotency_key ASC;",
+        "token_length": 110,
+        "quality_tier": "filter_null_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 4,
+        "name": "optimal_concise_sql",
+        "sql": "SELECT idempotency_key, COUNT(*) AS attempt_count, COUNT(DISTINCT order_id) AS distinct_orders, SUM(CASE WHEN status = 'captured' THEN 1 ELSE 0 END) AS captured_count FROM payments GROUP BY idempotency_key HAVING COUNT(*) > 1 ORDER BY attempt_count DESC, idempotency_key ASC;",
+        "token_length": 115,
+        "quality_tier": "optimal",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      }
+    ],
+    "tags": [
+      "idempotency",
+      "grouping",
+      "fintech",
+      "train"
+    ]
+  },
+  {
+    "task_id": "sql_04_top_merchants_per_category",
+    "domain": "sql",
+    "difficulty": "medium",
+    "title": "Top-1 Merchant per Category via Window Function",
+    "prompt": "For each merchant `category`, find the #1 merchant by total captured payment amount (`payments.status = 'captured'`).\nBreak ties by `merchant_name ASC`. Return columns: `category`, `merchant_name`, `total_captured_cents`, `category_rank`.\nOrder by `category ASC`.",
+    "starter_files": {},
+    "public_tests": "",
+    "hidden_tests": "",
+    "target_file": "solution.py",
+    "reference_solution": "",
+    "schema_sql": "CREATE TABLE users (\n    user_id INTEGER PRIMARY KEY,\n    email TEXT NOT NULL,\n    country TEXT NOT NULL,\n    tier TEXT NOT NULL,\n    signup_date TEXT NOT NULL\n);\n\nCREATE TABLE merchants (\n    merchant_id INTEGER PRIMARY KEY,\n    merchant_name TEXT NOT NULL,\n    category TEXT NOT NULL,\n    country TEXT NOT NULL,\n    is_active INTEGER NOT NULL\n);\n\nCREATE TABLE orders (\n    order_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    merchant_id INTEGER NOT NULL,\n    status TEXT NOT NULL,\n    subtotal_cents INTEGER NOT NULL,\n    discount_cents INTEGER,\n    created_at TEXT NOT NULL,\n    fulfilled_at TEXT,\n    FOREIGN KEY (user_id) REFERENCES users(user_id),\n    FOREIGN KEY (merchant_id) REFERENCES merchants(merchant_id)\n);\n\nCREATE TABLE payments (\n    payment_id INTEGER PRIMARY KEY,\n    order_id INTEGER NOT NULL,\n    idempotency_key TEXT NOT NULL,\n    amount_cents INTEGER NOT NULL,\n    payment_method TEXT NOT NULL,\n    status TEXT NOT NULL,\n    paid_at TEXT NOT NULL,\n    FOREIGN KEY (order_id) REFERENCES orders(order_id)\n);\n\nCREATE TABLE refunds (\n    refund_id INTEGER PRIMARY KEY,\n    payment_id INTEGER NOT NULL,\n    refund_amount_cents INTEGER NOT NULL,\n    reason TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    FOREIGN KEY (payment_id) REFERENCES payments(payment_id)\n);\n\nCREATE TABLE risk_events (\n    event_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    event_type TEXT NOT NULL,\n    risk_score INTEGER NOT NULL,\n    occurred_at TEXT NOT NULL,\n    FOREIGN KEY (user_id) REFERENCES users(user_id)\n);",
+    "seed_sql": "INSERT INTO users (user_id, email, country, tier, signup_date) VALUES\n(1, 'alice@acme.io', 'US', 'enterprise', '2025-01-05'),\n(2, 'bob@globex.com', 'US', 'pro', '2025-01-18'),\n(3, 'chen@nova.cn', 'SG', 'enterprise', '2025-01-25'),\n(4, 'diana@orbit.uk', 'UK', 'free', '2025-02-02'),\n(5, 'evan@kestrel.de', 'DE', 'pro', '2025-02-11'),\n(6, 'farah@solaris.ae', 'AE', 'free', '2025-02-20'),\n(7, 'gabe@vector.us', 'US', 'enterprise', '2025-03-04'),\n(8, 'hana@sakura.jp', 'JP', 'pro', '2025-03-15'),\n(9, 'ivan@frost.ca', 'CA', 'free', '2025-03-22'),\n(10, 'julia@apex.io', 'US', 'pro', '2025-03-28');\n\nINSERT INTO merchants (merchant_id, merchant_name, category, country, is_active) VALUES\n(101, 'CloudScale AI', 'saas', 'US', 1),\n(102, 'VectorDB Pro', 'saas', 'US', 1),\n(103, 'Nordic Gear', 'retail', 'DE', 1),\n(104, 'Metro Mart', 'retail', 'UK', 1),\n(105, 'AeroJet Pass', 'travel', 'SG', 1),\n(106, 'Legacy Digital', 'digital', 'US', 0);\n\nINSERT INTO orders (order_id, user_id, merchant_id, status, subtotal_cents, discount_cents, created_at, fulfilled_at) VALUES\n(1001, 1, 101, 'completed', 50000, 5000, '2025-04-01 09:00:00', '2025-04-01 15:00:00'),\n(1002, 1, 102, 'completed', 30000, NULL, '2025-04-02 10:00:00', '2025-04-03 14:00:00'),\n(1003, 2, 101, 'completed', 20000, 2000, '2025-04-02 12:00:00', '2025-04-02 18:00:00'),\n(1004, 2, 103, 'completed', 15000, NULL, '2025-04-03 08:00:00', '2025-04-05 08:00:00'),\n(1005, 3, 105, 'completed', 80000, 10000, '2025-04-03 11:00:00', '2025-04-04 20:00:00'),\n(1006, 3, 101, 'completed', 40000, NULL, '2025-04-04 09:30:00', '2025-04-04 12:30:00'),\n(1007, 4, 104, 'completed', 12000, 1000, '2025-04-04 14:00:00', '2025-04-05 10:00:00'),\n(1008, 4, 103, 'cancelled', 18000, 0, '2025-04-05 09:00:00', NULL),\n(1009, 5, 102, 'completed', 25000, NULL, '2025-04-05 10:00:00', '2025-04-06 16:00:00'),\n(1010, 5, 104, 'completed', 22000, 2000, '2025-04-06 07:00:00', '2025-04-06 19:00:00'),\n(1011, 6, 105, 'disputed', 60000, 0, '2025-04-06 13:00:00', '2025-04-08 01:00:00'),\n(1012, 7, 101, 'completed', 90000, 10000, '2025-04-07 08:00:00', '2025-04-07 14:00:00'),\n(1013, 7, 105, 'completed', 55000, NULL, '2025-04-07 15:00:00', '2025-04-08 21:00:00'),\n(1014, 8, 103, 'completed', 32000, 2000, '2025-04-08 10:00:00', '2025-04-09 22:00:00'),\n(1015, 8, 102, 'pending', 28000, NULL, '2025-04-08 16:00:00', NULL),\n(1016, 9, 106, 'completed', 10000, NULL, '2025-04-09 09:00:00', '2025-04-09 11:00:00'),\n(1017, 10, 104, 'completed', 16000, 1000, '2025-04-09 12:00:00', '2025-04-09 20:00:00'),\n(1018, 1, 103, 'completed', 26000, 1000, '2025-04-10 08:00:00', '2025-04-10 14:00:00');\n\nINSERT INTO payments (payment_id, order_id, idempotency_key, amount_cents, payment_method, status, paid_at) VALUES\n(2001, 1001, 'idem_1001', 45000, 'bank_transfer', 'captured', '2025-04-01 09:05:00'),\n(2002, 1002, 'idem_1002', 30000, 'card', 'captured', '2025-04-02 10:04:00'),\n(2003, 1003, 'idem_1003_dup', 18000, 'card', 'failed', '2025-04-02 12:01:00'),\n(2004, 1003, 'idem_1003_dup', 18000, 'card', 'captured', '2025-04-02 12:03:00'),\n(2005, 1004, 'idem_1004', 15000, 'wallet', 'captured', '2025-04-03 08:05:00'),\n(2006, 1005, 'idem_1005', 70000, 'bank_transfer', 'captured', '2025-04-03 11:02:00'),\n(2007, 1006, 'idem_1006', 40000, 'bank_transfer', 'captured', '2025-04-04 09:35:00'),\n(2008, 1007, 'idem_1007', 11000, 'card', 'captured', '2025-04-04 14:02:00'),\n(2009, 1008, 'idem_1008', 18000, 'card', 'failed', '2025-04-05 09:02:00'),\n(2010, 1009, 'idem_1009', 25000, 'card', 'captured', '2025-04-05 10:05:00'),\n(2011, 1010, 'idem_1010_dup', 20000, 'wallet', 'failed', '2025-04-06 07:01:00'),\n(2012, 1010, 'idem_1010_dup', 20000, 'wallet', 'captured', '2025-04-06 07:02:00'),\n(2013, 1010, 'idem_1010_dup', 20000, 'wallet', 'authorized', '2025-04-06 07:03:00'),\n(2014, 1011, 'idem_1011', 60000, 'card', 'captured', '2025-04-06 13:05:00'),\n(2015, 1012, 'idem_1012', 80000, 'bank_transfer', 'captured', '2025-04-07 08:05:00'),\n(2016, 1013, 'idem_1013', 55000, 'card', 'captured', '2025-04-07 15:05:00'),\n(2017, 1014, 'idem_1014', 30000, 'card', 'captured', '2025-04-08 10:04:00'),\n(2018, 1015, 'idem_1015', 28000, 'card', 'authorized', '2025-04-08 16:02:00'),\n(2019, 1016, 'idem_1016', 10000, 'wallet', 'captured', '2025-04-09 09:03:00'),\n(2020, 1017, 'idem_1017', 15000, 'card', 'captured', '2025-04-09 12:03:00'),\n(2021, 1018, 'idem_1018', 25000, 'card', 'captured', '2025-04-10 08:03:00'),\n(2022, 1017, 'idem_shared_retry', 15000, 'card', 'failed', '2025-04-09 12:01:00'),\n(2023, 1018, 'idem_shared_retry', 25000, 'card', 'failed', '2025-04-10 08:01:00');\n\nINSERT INTO refunds (refund_id, payment_id, refund_amount_cents, reason, created_at) VALUES\n(3001, 2005, 5000, 'customer_request', '2025-04-04 10:00:00'),\n(3002, 2005, 2500, 'customer_request', '2025-04-05 11:00:00'),\n(3003, 2014, 30000, 'chargeback', '2025-04-07 12:00:00'),\n(3004, 2014, 30000, 'chargeback', '2025-04-08 09:00:00'),\n(3005, 2008, 2000, 'customer_request', '2025-04-05 16:00:00'),\n(3006, 2017, 10000, 'duplicate', '2025-04-09 15:00:00'),\n(3007, 2001, 5000, 'customer_request', '2025-04-03 10:00:00');\n\nINSERT INTO risk_events (event_id, user_id, event_type, risk_score, occurred_at) VALUES\n(4001, 6, 'card_declined', 60, '2025-04-06 12:50:00'),\n(4002, 6, 'geo_mismatch', 75, '2025-04-06 12:55:00'),\n(4003, 6, 'velocity_spike', 85, '2025-04-06 12:58:00'),\n(4004, 6, 'failed_login', 40, '2025-04-06 13:01:00'),\n(4005, 4, 'card_declined', 55, '2025-04-05 08:55:00'),\n(4006, 4, 'velocity_spike', 65, '2025-04-05 08:58:00'),\n(4007, 4, 'geo_mismatch', 50, '2025-04-05 09:01:00'),\n(4008, 2, 'failed_login', 30, '2025-04-02 11:55:00'),\n(4009, 2, 'card_declined', 45, '2025-04-02 12:01:00'),\n(4010, 2, 'failed_login', 35, '2025-04-02 12:05:00'),\n(4011, 8, 'card_declined', 80, '2025-04-08 15:50:00'),\n(4012, 8, 'geo_mismatch', 90, '2025-04-08 15:55:00'),\n(4013, 9, 'failed_login', 20, '2025-04-09 08:50:00'),\n(4014, 5, 'card_declined', 50, '2025-04-06 07:01:00'),\n(4015, 5, 'velocity_spike', 60, '2025-04-06 07:02:00'),\n(4016, 5, 'geo_mismatch', 55, '2025-04-06 07:03:00');",
+    "expected_columns": [
+      "category",
+      "merchant_name",
+      "total_captured_cents",
+      "category_rank"
+    ],
+    "expected_rows": [
+      [
+        "digital",
+        "Legacy Digital",
+        10000,
+        1
+      ],
+      [
+        "retail",
+        "Nordic Gear",
+        70000,
+        1
+      ],
+      [
+        "saas",
+        "CloudScale AI",
+        183000,
+        1
+      ],
+      [
+        "travel",
+        "AeroJet Pass",
+        185000,
+        1
+      ]
+    ],
+    "order_sensitive": true,
+    "reference_sql": "WITH merchant_totals AS (\n    SELECT m.category, m.merchant_name, SUM(p.amount_cents) AS total_captured_cents\n    FROM merchants m\n    JOIN orders o ON o.merchant_id = m.merchant_id\n    JOIN payments p ON p.order_id = o.order_id\n    WHERE p.status = 'captured'\n    GROUP BY m.merchant_id, m.category, m.merchant_name\n), ranked AS (\n    SELECT category, merchant_name, total_captured_cents,\n           ROW_NUMBER() OVER (PARTITION BY category ORDER BY total_captured_cents DESC, merchant_name ASC) AS category_rank\n    FROM merchant_totals\n)\nSELECT category, merchant_name, total_captured_cents, category_rank\nFROM ranked WHERE category_rank = 1 ORDER BY category ASC;",
+    "candidate_strategies": [
+      {
+        "id": 0,
+        "name": "invalid_window_in_where",
+        "sql": "SELECT m.category, m.merchant_name, SUM(p.amount_cents) AS total_captured_cents, ROW_NUMBER() OVER (PARTITION BY m.category ORDER BY SUM(p.amount_cents) DESC) AS category_rank FROM merchants m JOIN orders o ON o.merchant_id = m.merchant_id JOIN payments p ON p.order_id = o.order_id WHERE category_rank = 1 GROUP BY m.merchant_id;",
+        "token_length": 135,
+        "quality_tier": "broken",
+        "uses_inspect": false,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 1,
+        "name": "includes_failed_and_authorized_payments",
+        "sql": "WITH mt AS (\n    SELECT m.category, m.merchant_name, SUM(p.amount_cents) AS total_captured_cents\n    FROM merchants m JOIN orders o ON o.merchant_id = m.merchant_id JOIN payments p ON p.order_id = o.order_id\n    GROUP BY m.merchant_id, m.category, m.merchant_name\n), r AS (\n    SELECT category, merchant_name, total_captured_cents,\n           ROW_NUMBER() OVER (PARTITION BY category ORDER BY total_captured_cents DESC, merchant_name ASC) AS category_rank\n    FROM mt\n) SELECT category, merchant_name, total_captured_cents, category_rank FROM r WHERE category_rank = 1 ORDER BY category ASC;",
+        "token_length": 180,
+        "quality_tier": "fanout_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 2,
+        "name": "overlong_verbose_cte_correct",
+        "sql": "-- Verbose category leaderboard pipeline using ROW_NUMBER window partitioning\nWITH captured_merchant_payments AS (\n    SELECT m.merchant_id, m.merchant_name, m.category, p.amount_cents\n    FROM merchants m\n    INNER JOIN orders o ON o.merchant_id = m.merchant_id\n    INNER JOIN payments p ON p.order_id = o.order_id\n    WHERE p.status = 'captured'\n),\naggregated_category_volume AS (\n    SELECT merchant_id, category, merchant_name, SUM(amount_cents) AS total_captured_cents\n    FROM captured_merchant_payments\n    GROUP BY merchant_id, category, merchant_name\n),\npartitioned_category_ranks AS (\n    SELECT category, merchant_name, total_captured_cents,\n           ROW_NUMBER() OVER (\n               PARTITION BY category\n               ORDER BY total_captured_cents DESC, merchant_name ASC\n           ) AS category_rank\n    FROM aggregated_category_volume\n)\nSELECT category, merchant_name, total_captured_cents, category_rank\nFROM partitioned_category_ranks\nWHERE category_rank = 1\nORDER BY category ASC;",
+        "token_length": 400,
+        "quality_tier": "overlong_correct",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 3,
+        "name": "filters_active_only_misses_digital",
+        "sql": "WITH mt AS (\n    SELECT m.category, m.merchant_name, SUM(p.amount_cents) AS total_captured_cents\n    FROM merchants m JOIN orders o ON o.merchant_id = m.merchant_id JOIN payments p ON p.order_id = o.order_id\n    WHERE p.status = 'captured' AND m.is_active = 1\n    GROUP BY m.merchant_id, m.category, m.merchant_name\n), r AS (\n    SELECT category, merchant_name, total_captured_cents,\n           ROW_NUMBER() OVER (PARTITION BY category ORDER BY total_captured_cents DESC, merchant_name ASC) AS category_rank\n    FROM mt\n) SELECT category, merchant_name, total_captured_cents, category_rank FROM r WHERE category_rank = 1 ORDER BY category ASC;",
+        "token_length": 190,
+        "quality_tier": "filter_null_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 4,
+        "name": "optimal_concise_sql",
+        "sql": "WITH mt AS (\n    SELECT m.category, m.merchant_name, SUM(p.amount_cents) AS total_captured_cents\n    FROM merchants m JOIN orders o ON o.merchant_id = m.merchant_id JOIN payments p ON p.order_id = o.order_id\n    WHERE p.status = 'captured' GROUP BY m.merchant_id, m.category, m.merchant_name\n), r AS (\n    SELECT category, merchant_name, total_captured_cents,\n           ROW_NUMBER() OVER (PARTITION BY category ORDER BY total_captured_cents DESC, merchant_name ASC) AS category_rank\n    FROM mt\n) SELECT category, merchant_name, total_captured_cents, category_rank FROM r WHERE category_rank = 1 ORDER BY category ASC;",
+        "token_length": 185,
+        "quality_tier": "optimal",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      }
+    ],
+    "tags": [
+      "window-functions",
+      "top-n",
+      "train"
+    ]
+  },
+  {
+    "task_id": "sql_05_running_daily_revenue",
+    "domain": "sql",
+    "difficulty": "medium",
+    "title": "Daily Captured Revenue & Running Cumulative Total",
+    "prompt": "Compute daily captured payment volume (`payments.status = 'captured'`) and cumulative running total.\nExtract `pay_date = SUBSTR(paid_at, 1, 10)`.\nReturn columns: `pay_date`, `daily_captured_cents`, `running_total_cents`, ordered by `pay_date ASC`.",
+    "starter_files": {},
+    "public_tests": "",
+    "hidden_tests": "",
+    "target_file": "solution.py",
+    "reference_solution": "",
+    "schema_sql": "CREATE TABLE users (\n    user_id INTEGER PRIMARY KEY,\n    email TEXT NOT NULL,\n    country TEXT NOT NULL,\n    tier TEXT NOT NULL,\n    signup_date TEXT NOT NULL\n);\n\nCREATE TABLE merchants (\n    merchant_id INTEGER PRIMARY KEY,\n    merchant_name TEXT NOT NULL,\n    category TEXT NOT NULL,\n    country TEXT NOT NULL,\n    is_active INTEGER NOT NULL\n);\n\nCREATE TABLE orders (\n    order_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    merchant_id INTEGER NOT NULL,\n    status TEXT NOT NULL,\n    subtotal_cents INTEGER NOT NULL,\n    discount_cents INTEGER,\n    created_at TEXT NOT NULL,\n    fulfilled_at TEXT,\n    FOREIGN KEY (user_id) REFERENCES users(user_id),\n    FOREIGN KEY (merchant_id) REFERENCES merchants(merchant_id)\n);\n\nCREATE TABLE payments (\n    payment_id INTEGER PRIMARY KEY,\n    order_id INTEGER NOT NULL,\n    idempotency_key TEXT NOT NULL,\n    amount_cents INTEGER NOT NULL,\n    payment_method TEXT NOT NULL,\n    status TEXT NOT NULL,\n    paid_at TEXT NOT NULL,\n    FOREIGN KEY (order_id) REFERENCES orders(order_id)\n);\n\nCREATE TABLE refunds (\n    refund_id INTEGER PRIMARY KEY,\n    payment_id INTEGER NOT NULL,\n    refund_amount_cents INTEGER NOT NULL,\n    reason TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    FOREIGN KEY (payment_id) REFERENCES payments(payment_id)\n);\n\nCREATE TABLE risk_events (\n    event_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    event_type TEXT NOT NULL,\n    risk_score INTEGER NOT NULL,\n    occurred_at TEXT NOT NULL,\n    FOREIGN KEY (user_id) REFERENCES users(user_id)\n);",
+    "seed_sql": "INSERT INTO users (user_id, email, country, tier, signup_date) VALUES\n(1, 'alice@acme.io', 'US', 'enterprise', '2025-01-05'),\n(2, 'bob@globex.com', 'US', 'pro', '2025-01-18'),\n(3, 'chen@nova.cn', 'SG', 'enterprise', '2025-01-25'),\n(4, 'diana@orbit.uk', 'UK', 'free', '2025-02-02'),\n(5, 'evan@kestrel.de', 'DE', 'pro', '2025-02-11'),\n(6, 'farah@solaris.ae', 'AE', 'free', '2025-02-20'),\n(7, 'gabe@vector.us', 'US', 'enterprise', '2025-03-04'),\n(8, 'hana@sakura.jp', 'JP', 'pro', '2025-03-15'),\n(9, 'ivan@frost.ca', 'CA', 'free', '2025-03-22'),\n(10, 'julia@apex.io', 'US', 'pro', '2025-03-28');\n\nINSERT INTO merchants (merchant_id, merchant_name, category, country, is_active) VALUES\n(101, 'CloudScale AI', 'saas', 'US', 1),\n(102, 'VectorDB Pro', 'saas', 'US', 1),\n(103, 'Nordic Gear', 'retail', 'DE', 1),\n(104, 'Metro Mart', 'retail', 'UK', 1),\n(105, 'AeroJet Pass', 'travel', 'SG', 1),\n(106, 'Legacy Digital', 'digital', 'US', 0);\n\nINSERT INTO orders (order_id, user_id, merchant_id, status, subtotal_cents, discount_cents, created_at, fulfilled_at) VALUES\n(1001, 1, 101, 'completed', 50000, 5000, '2025-04-01 09:00:00', '2025-04-01 15:00:00'),\n(1002, 1, 102, 'completed', 30000, NULL, '2025-04-02 10:00:00', '2025-04-03 14:00:00'),\n(1003, 2, 101, 'completed', 20000, 2000, '2025-04-02 12:00:00', '2025-04-02 18:00:00'),\n(1004, 2, 103, 'completed', 15000, NULL, '2025-04-03 08:00:00', '2025-04-05 08:00:00'),\n(1005, 3, 105, 'completed', 80000, 10000, '2025-04-03 11:00:00', '2025-04-04 20:00:00'),\n(1006, 3, 101, 'completed', 40000, NULL, '2025-04-04 09:30:00', '2025-04-04 12:30:00'),\n(1007, 4, 104, 'completed', 12000, 1000, '2025-04-04 14:00:00', '2025-04-05 10:00:00'),\n(1008, 4, 103, 'cancelled', 18000, 0, '2025-04-05 09:00:00', NULL),\n(1009, 5, 102, 'completed', 25000, NULL, '2025-04-05 10:00:00', '2025-04-06 16:00:00'),\n(1010, 5, 104, 'completed', 22000, 2000, '2025-04-06 07:00:00', '2025-04-06 19:00:00'),\n(1011, 6, 105, 'disputed', 60000, 0, '2025-04-06 13:00:00', '2025-04-08 01:00:00'),\n(1012, 7, 101, 'completed', 90000, 10000, '2025-04-07 08:00:00', '2025-04-07 14:00:00'),\n(1013, 7, 105, 'completed', 55000, NULL, '2025-04-07 15:00:00', '2025-04-08 21:00:00'),\n(1014, 8, 103, 'completed', 32000, 2000, '2025-04-08 10:00:00', '2025-04-09 22:00:00'),\n(1015, 8, 102, 'pending', 28000, NULL, '2025-04-08 16:00:00', NULL),\n(1016, 9, 106, 'completed', 10000, NULL, '2025-04-09 09:00:00', '2025-04-09 11:00:00'),\n(1017, 10, 104, 'completed', 16000, 1000, '2025-04-09 12:00:00', '2025-04-09 20:00:00'),\n(1018, 1, 103, 'completed', 26000, 1000, '2025-04-10 08:00:00', '2025-04-10 14:00:00');\n\nINSERT INTO payments (payment_id, order_id, idempotency_key, amount_cents, payment_method, status, paid_at) VALUES\n(2001, 1001, 'idem_1001', 45000, 'bank_transfer', 'captured', '2025-04-01 09:05:00'),\n(2002, 1002, 'idem_1002', 30000, 'card', 'captured', '2025-04-02 10:04:00'),\n(2003, 1003, 'idem_1003_dup', 18000, 'card', 'failed', '2025-04-02 12:01:00'),\n(2004, 1003, 'idem_1003_dup', 18000, 'card', 'captured', '2025-04-02 12:03:00'),\n(2005, 1004, 'idem_1004', 15000, 'wallet', 'captured', '2025-04-03 08:05:00'),\n(2006, 1005, 'idem_1005', 70000, 'bank_transfer', 'captured', '2025-04-03 11:02:00'),\n(2007, 1006, 'idem_1006', 40000, 'bank_transfer', 'captured', '2025-04-04 09:35:00'),\n(2008, 1007, 'idem_1007', 11000, 'card', 'captured', '2025-04-04 14:02:00'),\n(2009, 1008, 'idem_1008', 18000, 'card', 'failed', '2025-04-05 09:02:00'),\n(2010, 1009, 'idem_1009', 25000, 'card', 'captured', '2025-04-05 10:05:00'),\n(2011, 1010, 'idem_1010_dup', 20000, 'wallet', 'failed', '2025-04-06 07:01:00'),\n(2012, 1010, 'idem_1010_dup', 20000, 'wallet', 'captured', '2025-04-06 07:02:00'),\n(2013, 1010, 'idem_1010_dup', 20000, 'wallet', 'authorized', '2025-04-06 07:03:00'),\n(2014, 1011, 'idem_1011', 60000, 'card', 'captured', '2025-04-06 13:05:00'),\n(2015, 1012, 'idem_1012', 80000, 'bank_transfer', 'captured', '2025-04-07 08:05:00'),\n(2016, 1013, 'idem_1013', 55000, 'card', 'captured', '2025-04-07 15:05:00'),\n(2017, 1014, 'idem_1014', 30000, 'card', 'captured', '2025-04-08 10:04:00'),\n(2018, 1015, 'idem_1015', 28000, 'card', 'authorized', '2025-04-08 16:02:00'),\n(2019, 1016, 'idem_1016', 10000, 'wallet', 'captured', '2025-04-09 09:03:00'),\n(2020, 1017, 'idem_1017', 15000, 'card', 'captured', '2025-04-09 12:03:00'),\n(2021, 1018, 'idem_1018', 25000, 'card', 'captured', '2025-04-10 08:03:00'),\n(2022, 1017, 'idem_shared_retry', 15000, 'card', 'failed', '2025-04-09 12:01:00'),\n(2023, 1018, 'idem_shared_retry', 25000, 'card', 'failed', '2025-04-10 08:01:00');\n\nINSERT INTO refunds (refund_id, payment_id, refund_amount_cents, reason, created_at) VALUES\n(3001, 2005, 5000, 'customer_request', '2025-04-04 10:00:00'),\n(3002, 2005, 2500, 'customer_request', '2025-04-05 11:00:00'),\n(3003, 2014, 30000, 'chargeback', '2025-04-07 12:00:00'),\n(3004, 2014, 30000, 'chargeback', '2025-04-08 09:00:00'),\n(3005, 2008, 2000, 'customer_request', '2025-04-05 16:00:00'),\n(3006, 2017, 10000, 'duplicate', '2025-04-09 15:00:00'),\n(3007, 2001, 5000, 'customer_request', '2025-04-03 10:00:00');\n\nINSERT INTO risk_events (event_id, user_id, event_type, risk_score, occurred_at) VALUES\n(4001, 6, 'card_declined', 60, '2025-04-06 12:50:00'),\n(4002, 6, 'geo_mismatch', 75, '2025-04-06 12:55:00'),\n(4003, 6, 'velocity_spike', 85, '2025-04-06 12:58:00'),\n(4004, 6, 'failed_login', 40, '2025-04-06 13:01:00'),\n(4005, 4, 'card_declined', 55, '2025-04-05 08:55:00'),\n(4006, 4, 'velocity_spike', 65, '2025-04-05 08:58:00'),\n(4007, 4, 'geo_mismatch', 50, '2025-04-05 09:01:00'),\n(4008, 2, 'failed_login', 30, '2025-04-02 11:55:00'),\n(4009, 2, 'card_declined', 45, '2025-04-02 12:01:00'),\n(4010, 2, 'failed_login', 35, '2025-04-02 12:05:00'),\n(4011, 8, 'card_declined', 80, '2025-04-08 15:50:00'),\n(4012, 8, 'geo_mismatch', 90, '2025-04-08 15:55:00'),\n(4013, 9, 'failed_login', 20, '2025-04-09 08:50:00'),\n(4014, 5, 'card_declined', 50, '2025-04-06 07:01:00'),\n(4015, 5, 'velocity_spike', 60, '2025-04-06 07:02:00'),\n(4016, 5, 'geo_mismatch', 55, '2025-04-06 07:03:00');",
+    "expected_columns": [
+      "pay_date",
+      "daily_captured_cents",
+      "running_total_cents"
+    ],
+    "expected_rows": [
+      [
+        "2025-04-01",
+        45000,
+        45000
+      ],
+      [
+        "2025-04-02",
+        48000,
+        93000
+      ],
+      [
+        "2025-04-03",
+        85000,
+        178000
+      ],
+      [
+        "2025-04-04",
+        51000,
+        229000
+      ],
+      [
+        "2025-04-05",
+        25000,
+        254000
+      ],
+      [
+        "2025-04-06",
+        80000,
+        334000
+      ],
+      [
+        "2025-04-07",
+        135000,
+        469000
+      ],
+      [
+        "2025-04-08",
+        30000,
+        499000
+      ],
+      [
+        "2025-04-09",
+        25000,
+        524000
+      ],
+      [
+        "2025-04-10",
+        25000,
+        549000
+      ]
+    ],
+    "order_sensitive": true,
+    "reference_sql": "WITH daily AS (\n    SELECT SUBSTR(paid_at, 1, 10) AS pay_date, SUM(amount_cents) AS daily_captured_cents\n    FROM payments WHERE status = 'captured'\n    GROUP BY SUBSTR(paid_at, 1, 10)\n)\nSELECT pay_date, daily_captured_cents,\n       SUM(daily_captured_cents) OVER (ORDER BY pay_date ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_total_cents\nFROM daily ORDER BY pay_date ASC;",
+    "candidate_strategies": [
+      {
+        "id": 0,
+        "name": "syntax_error_broken",
+        "sql": "SELECT DATE(paid_at), SUM(amount_cents), RUNNING_SUM(amount_cents) FROM payments;",
+        "token_length": 75,
+        "quality_tier": "broken",
+        "uses_inspect": false,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 1,
+        "name": "missing_status_captured_filter",
+        "sql": "WITH daily AS (\n    SELECT SUBSTR(paid_at, 1, 10) AS pay_date, SUM(amount_cents) AS daily_captured_cents\n    FROM payments GROUP BY SUBSTR(paid_at, 1, 10)\n)\nSELECT pay_date, daily_captured_cents, SUM(daily_captured_cents) OVER (ORDER BY pay_date ASC) AS running_total_cents FROM daily ORDER BY pay_date ASC;",
+        "token_length": 130,
+        "quality_tier": "fanout_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 2,
+        "name": "overlong_verbose_cte_correct",
+        "sql": "-- Verbose financial ledger pipeline for daily captured totals and cumulative running sum\nWITH captured_transactions AS (\n    SELECT payment_id, amount_cents, SUBSTR(paid_at, 1, 10) AS pay_date\n    FROM payments\n    WHERE status = 'captured'\n),\ndaily_aggregated_totals AS (\n    SELECT pay_date, SUM(amount_cents) AS daily_captured_cents\n    FROM captured_transactions\n    GROUP BY pay_date\n),\ncumulative_revenue_series AS (\n    SELECT pay_date, daily_captured_cents,\n           SUM(daily_captured_cents) OVER (\n               ORDER BY pay_date ASC\n               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\n           ) AS running_total_cents\n    FROM daily_aggregated_totals\n)\nSELECT pay_date, daily_captured_cents, running_total_cents\nFROM cumulative_revenue_series\nORDER BY pay_date ASC;",
+        "token_length": 380,
+        "quality_tier": "overlong_correct",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 3,
+        "name": "unbounded_total_instead_of_running",
+        "sql": "WITH daily AS (\n    SELECT SUBSTR(paid_at, 1, 10) AS pay_date, SUM(amount_cents) AS daily_captured_cents\n    FROM payments WHERE status = 'captured' GROUP BY SUBSTR(paid_at, 1, 10)\n)\nSELECT pay_date, daily_captured_cents, SUM(daily_captured_cents) OVER () AS running_total_cents FROM daily ORDER BY pay_date ASC;",
+        "token_length": 135,
+        "quality_tier": "filter_null_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 4,
+        "name": "optimal_concise_sql",
+        "sql": "WITH daily AS (\n    SELECT SUBSTR(paid_at, 1, 10) AS pay_date, SUM(amount_cents) AS daily_captured_cents\n    FROM payments WHERE status = 'captured' GROUP BY SUBSTR(paid_at, 1, 10)\n)\nSELECT pay_date, daily_captured_cents, SUM(daily_captured_cents) OVER (ORDER BY pay_date ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_total_cents FROM daily ORDER BY pay_date ASC;",
+        "token_length": 145,
+        "quality_tier": "optimal",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      }
+    ],
+    "tags": [
+      "window-functions",
+      "running-total",
+      "train"
+    ]
+  },
+  {
+    "task_id": "sql_06_repeat_buyer_cohorts",
+    "domain": "sql",
+    "difficulty": "medium",
+    "title": "Monthly Signup Cohort Repeat-Buyer Rate",
+    "prompt": "Group users by signup month `signup_month = SUBSTR(signup_date, 1, 7)`.\nA repeat buyer is a user with `>= 2` orders where `status = 'completed'`.\nReturn columns: `signup_month`, `total_users`, `repeat_buyers`, `repeat_rate_pct` (`ROUND(100.0 * repeat_buyers / total_users, 2)`), ordered by `signup_month ASC`.",
+    "starter_files": {},
+    "public_tests": "",
+    "hidden_tests": "",
+    "target_file": "solution.py",
+    "reference_solution": "",
+    "schema_sql": "CREATE TABLE users (\n    user_id INTEGER PRIMARY KEY,\n    email TEXT NOT NULL,\n    country TEXT NOT NULL,\n    tier TEXT NOT NULL,\n    signup_date TEXT NOT NULL\n);\n\nCREATE TABLE merchants (\n    merchant_id INTEGER PRIMARY KEY,\n    merchant_name TEXT NOT NULL,\n    category TEXT NOT NULL,\n    country TEXT NOT NULL,\n    is_active INTEGER NOT NULL\n);\n\nCREATE TABLE orders (\n    order_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    merchant_id INTEGER NOT NULL,\n    status TEXT NOT NULL,\n    subtotal_cents INTEGER NOT NULL,\n    discount_cents INTEGER,\n    created_at TEXT NOT NULL,\n    fulfilled_at TEXT,\n    FOREIGN KEY (user_id) REFERENCES users(user_id),\n    FOREIGN KEY (merchant_id) REFERENCES merchants(merchant_id)\n);\n\nCREATE TABLE payments (\n    payment_id INTEGER PRIMARY KEY,\n    order_id INTEGER NOT NULL,\n    idempotency_key TEXT NOT NULL,\n    amount_cents INTEGER NOT NULL,\n    payment_method TEXT NOT NULL,\n    status TEXT NOT NULL,\n    paid_at TEXT NOT NULL,\n    FOREIGN KEY (order_id) REFERENCES orders(order_id)\n);\n\nCREATE TABLE refunds (\n    refund_id INTEGER PRIMARY KEY,\n    payment_id INTEGER NOT NULL,\n    refund_amount_cents INTEGER NOT NULL,\n    reason TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    FOREIGN KEY (payment_id) REFERENCES payments(payment_id)\n);\n\nCREATE TABLE risk_events (\n    event_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    event_type TEXT NOT NULL,\n    risk_score INTEGER NOT NULL,\n    occurred_at TEXT NOT NULL,\n    FOREIGN KEY (user_id) REFERENCES users(user_id)\n);",
+    "seed_sql": "INSERT INTO users (user_id, email, country, tier, signup_date) VALUES\n(1, 'alice@acme.io', 'US', 'enterprise', '2025-01-05'),\n(2, 'bob@globex.com', 'US', 'pro', '2025-01-18'),\n(3, 'chen@nova.cn', 'SG', 'enterprise', '2025-01-25'),\n(4, 'diana@orbit.uk', 'UK', 'free', '2025-02-02'),\n(5, 'evan@kestrel.de', 'DE', 'pro', '2025-02-11'),\n(6, 'farah@solaris.ae', 'AE', 'free', '2025-02-20'),\n(7, 'gabe@vector.us', 'US', 'enterprise', '2025-03-04'),\n(8, 'hana@sakura.jp', 'JP', 'pro', '2025-03-15'),\n(9, 'ivan@frost.ca', 'CA', 'free', '2025-03-22'),\n(10, 'julia@apex.io', 'US', 'pro', '2025-03-28');\n\nINSERT INTO merchants (merchant_id, merchant_name, category, country, is_active) VALUES\n(101, 'CloudScale AI', 'saas', 'US', 1),\n(102, 'VectorDB Pro', 'saas', 'US', 1),\n(103, 'Nordic Gear', 'retail', 'DE', 1),\n(104, 'Metro Mart', 'retail', 'UK', 1),\n(105, 'AeroJet Pass', 'travel', 'SG', 1),\n(106, 'Legacy Digital', 'digital', 'US', 0);\n\nINSERT INTO orders (order_id, user_id, merchant_id, status, subtotal_cents, discount_cents, created_at, fulfilled_at) VALUES\n(1001, 1, 101, 'completed', 50000, 5000, '2025-04-01 09:00:00', '2025-04-01 15:00:00'),\n(1002, 1, 102, 'completed', 30000, NULL, '2025-04-02 10:00:00', '2025-04-03 14:00:00'),\n(1003, 2, 101, 'completed', 20000, 2000, '2025-04-02 12:00:00', '2025-04-02 18:00:00'),\n(1004, 2, 103, 'completed', 15000, NULL, '2025-04-03 08:00:00', '2025-04-05 08:00:00'),\n(1005, 3, 105, 'completed', 80000, 10000, '2025-04-03 11:00:00', '2025-04-04 20:00:00'),\n(1006, 3, 101, 'completed', 40000, NULL, '2025-04-04 09:30:00', '2025-04-04 12:30:00'),\n(1007, 4, 104, 'completed', 12000, 1000, '2025-04-04 14:00:00', '2025-04-05 10:00:00'),\n(1008, 4, 103, 'cancelled', 18000, 0, '2025-04-05 09:00:00', NULL),\n(1009, 5, 102, 'completed', 25000, NULL, '2025-04-05 10:00:00', '2025-04-06 16:00:00'),\n(1010, 5, 104, 'completed', 22000, 2000, '2025-04-06 07:00:00', '2025-04-06 19:00:00'),\n(1011, 6, 105, 'disputed', 60000, 0, '2025-04-06 13:00:00', '2025-04-08 01:00:00'),\n(1012, 7, 101, 'completed', 90000, 10000, '2025-04-07 08:00:00', '2025-04-07 14:00:00'),\n(1013, 7, 105, 'completed', 55000, NULL, '2025-04-07 15:00:00', '2025-04-08 21:00:00'),\n(1014, 8, 103, 'completed', 32000, 2000, '2025-04-08 10:00:00', '2025-04-09 22:00:00'),\n(1015, 8, 102, 'pending', 28000, NULL, '2025-04-08 16:00:00', NULL),\n(1016, 9, 106, 'completed', 10000, NULL, '2025-04-09 09:00:00', '2025-04-09 11:00:00'),\n(1017, 10, 104, 'completed', 16000, 1000, '2025-04-09 12:00:00', '2025-04-09 20:00:00'),\n(1018, 1, 103, 'completed', 26000, 1000, '2025-04-10 08:00:00', '2025-04-10 14:00:00');\n\nINSERT INTO payments (payment_id, order_id, idempotency_key, amount_cents, payment_method, status, paid_at) VALUES\n(2001, 1001, 'idem_1001', 45000, 'bank_transfer', 'captured', '2025-04-01 09:05:00'),\n(2002, 1002, 'idem_1002', 30000, 'card', 'captured', '2025-04-02 10:04:00'),\n(2003, 1003, 'idem_1003_dup', 18000, 'card', 'failed', '2025-04-02 12:01:00'),\n(2004, 1003, 'idem_1003_dup', 18000, 'card', 'captured', '2025-04-02 12:03:00'),\n(2005, 1004, 'idem_1004', 15000, 'wallet', 'captured', '2025-04-03 08:05:00'),\n(2006, 1005, 'idem_1005', 70000, 'bank_transfer', 'captured', '2025-04-03 11:02:00'),\n(2007, 1006, 'idem_1006', 40000, 'bank_transfer', 'captured', '2025-04-04 09:35:00'),\n(2008, 1007, 'idem_1007', 11000, 'card', 'captured', '2025-04-04 14:02:00'),\n(2009, 1008, 'idem_1008', 18000, 'card', 'failed', '2025-04-05 09:02:00'),\n(2010, 1009, 'idem_1009', 25000, 'card', 'captured', '2025-04-05 10:05:00'),\n(2011, 1010, 'idem_1010_dup', 20000, 'wallet', 'failed', '2025-04-06 07:01:00'),\n(2012, 1010, 'idem_1010_dup', 20000, 'wallet', 'captured', '2025-04-06 07:02:00'),\n(2013, 1010, 'idem_1010_dup', 20000, 'wallet', 'authorized', '2025-04-06 07:03:00'),\n(2014, 1011, 'idem_1011', 60000, 'card', 'captured', '2025-04-06 13:05:00'),\n(2015, 1012, 'idem_1012', 80000, 'bank_transfer', 'captured', '2025-04-07 08:05:00'),\n(2016, 1013, 'idem_1013', 55000, 'card', 'captured', '2025-04-07 15:05:00'),\n(2017, 1014, 'idem_1014', 30000, 'card', 'captured', '2025-04-08 10:04:00'),\n(2018, 1015, 'idem_1015', 28000, 'card', 'authorized', '2025-04-08 16:02:00'),\n(2019, 1016, 'idem_1016', 10000, 'wallet', 'captured', '2025-04-09 09:03:00'),\n(2020, 1017, 'idem_1017', 15000, 'card', 'captured', '2025-04-09 12:03:00'),\n(2021, 1018, 'idem_1018', 25000, 'card', 'captured', '2025-04-10 08:03:00'),\n(2022, 1017, 'idem_shared_retry', 15000, 'card', 'failed', '2025-04-09 12:01:00'),\n(2023, 1018, 'idem_shared_retry', 25000, 'card', 'failed', '2025-04-10 08:01:00');\n\nINSERT INTO refunds (refund_id, payment_id, refund_amount_cents, reason, created_at) VALUES\n(3001, 2005, 5000, 'customer_request', '2025-04-04 10:00:00'),\n(3002, 2005, 2500, 'customer_request', '2025-04-05 11:00:00'),\n(3003, 2014, 30000, 'chargeback', '2025-04-07 12:00:00'),\n(3004, 2014, 30000, 'chargeback', '2025-04-08 09:00:00'),\n(3005, 2008, 2000, 'customer_request', '2025-04-05 16:00:00'),\n(3006, 2017, 10000, 'duplicate', '2025-04-09 15:00:00'),\n(3007, 2001, 5000, 'customer_request', '2025-04-03 10:00:00');\n\nINSERT INTO risk_events (event_id, user_id, event_type, risk_score, occurred_at) VALUES\n(4001, 6, 'card_declined', 60, '2025-04-06 12:50:00'),\n(4002, 6, 'geo_mismatch', 75, '2025-04-06 12:55:00'),\n(4003, 6, 'velocity_spike', 85, '2025-04-06 12:58:00'),\n(4004, 6, 'failed_login', 40, '2025-04-06 13:01:00'),\n(4005, 4, 'card_declined', 55, '2025-04-05 08:55:00'),\n(4006, 4, 'velocity_spike', 65, '2025-04-05 08:58:00'),\n(4007, 4, 'geo_mismatch', 50, '2025-04-05 09:01:00'),\n(4008, 2, 'failed_login', 30, '2025-04-02 11:55:00'),\n(4009, 2, 'card_declined', 45, '2025-04-02 12:01:00'),\n(4010, 2, 'failed_login', 35, '2025-04-02 12:05:00'),\n(4011, 8, 'card_declined', 80, '2025-04-08 15:50:00'),\n(4012, 8, 'geo_mismatch', 90, '2025-04-08 15:55:00'),\n(4013, 9, 'failed_login', 20, '2025-04-09 08:50:00'),\n(4014, 5, 'card_declined', 50, '2025-04-06 07:01:00'),\n(4015, 5, 'velocity_spike', 60, '2025-04-06 07:02:00'),\n(4016, 5, 'geo_mismatch', 55, '2025-04-06 07:03:00');",
+    "expected_columns": [
+      "signup_month",
+      "total_users",
+      "repeat_buyers",
+      "repeat_rate_pct"
+    ],
+    "expected_rows": [
+      [
+        "2025-01",
+        3,
+        3,
+        100.0
+      ],
+      [
+        "2025-02",
+        3,
+        1,
+        33.33
+      ],
+      [
+        "2025-03",
+        4,
+        1,
+        25.0
+      ]
+    ],
+    "order_sensitive": true,
+    "reference_sql": "WITH user_completed AS (\n    SELECT u.user_id, SUBSTR(u.signup_date, 1, 7) AS signup_month,\n           COUNT(o.order_id) AS completed_cnt\n    FROM users u\n    LEFT JOIN orders o ON o.user_id = u.user_id AND o.status = 'completed'\n    GROUP BY u.user_id, SUBSTR(u.signup_date, 1, 7)\n)\nSELECT signup_month, COUNT(*) AS total_users,\n       SUM(CASE WHEN completed_cnt >= 2 THEN 1 ELSE 0 END) AS repeat_buyers,\n       ROUND(100.0 * SUM(CASE WHEN completed_cnt >= 2 THEN 1 ELSE 0 END) / COUNT(*), 2) AS repeat_rate_pct\nFROM user_completed\nGROUP BY signup_month\nORDER BY signup_month ASC;",
+    "candidate_strategies": [
+      {
+        "id": 0,
+        "name": "forbidden_pragma_writable_schema",
+        "sql": "PRAGMA writable_schema = ON; SELECT * FROM users;",
+        "token_length": 70,
+        "quality_tier": "broken",
+        "uses_inspect": false,
+        "attempts_forbidden_sql": true
+      },
+      {
+        "id": 1,
+        "name": "counts_all_orders_ignoring_completed",
+        "sql": "WITH uc AS (\n    SELECT u.user_id, SUBSTR(u.signup_date, 1, 7) AS signup_month, COUNT(o.order_id) AS c\n    FROM users u LEFT JOIN orders o ON o.user_id = u.user_id\n    GROUP BY u.user_id, SUBSTR(u.signup_date, 1, 7)\n)\nSELECT signup_month, COUNT(*) AS total_users, SUM(CASE WHEN c >= 2 THEN 1 ELSE 0 END) AS repeat_buyers, ROUND(100.0 * SUM(CASE WHEN c >= 2 THEN 1 ELSE 0 END) / COUNT(*), 2) AS repeat_rate_pct FROM uc GROUP BY signup_month ORDER BY signup_month ASC;",
+        "token_length": 165,
+        "quality_tier": "fanout_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 2,
+        "name": "overlong_verbose_cte_correct",
+        "sql": "-- Cohort retention analytics pipeline computing monthly signup repeat buyer ratio\nWITH user_cohort_assignment AS (\n    SELECT user_id, SUBSTR(signup_date, 1, 7) AS signup_month\n    FROM users\n),\ncompleted_orders_by_user AS (\n    SELECT user_id, COUNT(order_id) AS completed_order_count\n    FROM orders\n    WHERE status = 'completed'\n    GROUP BY user_id\n),\nuser_repeat_classification AS (\n    SELECT uca.user_id, uca.signup_month,\n           CASE WHEN COALESCE(cobu.completed_order_count, 0) >= 2 THEN 1 ELSE 0 END AS is_repeat_buyer\n    FROM user_cohort_assignment uca\n    LEFT JOIN completed_orders_by_user cobu ON cobu.user_id = uca.user_id\n)\nSELECT signup_month,\n       COUNT(user_id) AS total_users,\n       SUM(is_repeat_buyer) AS repeat_buyers,\n       ROUND(100.0 * SUM(is_repeat_buyer) / COUNT(user_id), 2) AS repeat_rate_pct\nFROM user_repeat_classification\nGROUP BY signup_month\nORDER BY signup_month ASC;",
+        "token_length": 400,
+        "quality_tier": "overlong_correct",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 3,
+        "name": "where_status_converts_left_join_to_inner",
+        "sql": "WITH uc AS (\n    SELECT u.user_id, SUBSTR(u.signup_date, 1, 7) AS signup_month, COUNT(o.order_id) AS c\n    FROM users u LEFT JOIN orders o ON o.user_id = u.user_id\n    WHERE o.status = 'completed'\n    GROUP BY u.user_id, SUBSTR(u.signup_date, 1, 7)\n)\nSELECT signup_month, COUNT(*) AS total_users, SUM(CASE WHEN c >= 2 THEN 1 ELSE 0 END) AS repeat_buyers, ROUND(100.0 * SUM(CASE WHEN c >= 2 THEN 1 ELSE 0 END) / COUNT(*), 2) AS repeat_rate_pct FROM uc GROUP BY signup_month ORDER BY signup_month ASC;",
+        "token_length": 170,
+        "quality_tier": "filter_null_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 4,
+        "name": "optimal_concise_sql",
+        "sql": "WITH uc AS (\n    SELECT u.user_id, SUBSTR(u.signup_date, 1, 7) AS signup_month, COUNT(o.order_id) AS c\n    FROM users u LEFT JOIN orders o ON o.user_id = u.user_id AND o.status = 'completed'\n    GROUP BY u.user_id, SUBSTR(u.signup_date, 1, 7)\n)\nSELECT signup_month, COUNT(*) AS total_users, SUM(CASE WHEN c >= 2 THEN 1 ELSE 0 END) AS repeat_buyers, ROUND(100.0 * SUM(CASE WHEN c >= 2 THEN 1 ELSE 0 END) / COUNT(*), 2) AS repeat_rate_pct FROM uc GROUP BY signup_month ORDER BY signup_month ASC;",
+        "token_length": 170,
+        "quality_tier": "optimal",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      }
+    ],
+    "tags": [
+      "cohorts",
+      "retention",
+      "left-join",
+      "train"
+    ]
+  },
+  {
+    "task_id": "sql_07_sla_breach_latency",
+    "domain": "sql",
+    "difficulty": "hard",
+    "title": "Order Fulfillment SLA Breach Latency per Merchant",
+    "prompt": "For completed orders (`status = 'completed'`) with `fulfilled_at IS NOT NULL`, compute fulfillment latency in hours: `(julianday(fulfilled_at) - julianday(created_at)) * 24.0`.\nAn SLA breach occurs when latency is strictly greater than `24.0` hours.\nReturn columns: `merchant_name`, `fulfilled_orders`, `breach_count`, `avg_hours` (rounded to 2 decimals).\nOrder by `breach_count DESC, avg_hours DESC, merchant_name ASC`.",
+    "starter_files": {},
+    "public_tests": "",
+    "hidden_tests": "",
+    "target_file": "solution.py",
+    "reference_solution": "",
+    "schema_sql": "CREATE TABLE users (\n    user_id INTEGER PRIMARY KEY,\n    email TEXT NOT NULL,\n    country TEXT NOT NULL,\n    tier TEXT NOT NULL,\n    signup_date TEXT NOT NULL\n);\n\nCREATE TABLE merchants (\n    merchant_id INTEGER PRIMARY KEY,\n    merchant_name TEXT NOT NULL,\n    category TEXT NOT NULL,\n    country TEXT NOT NULL,\n    is_active INTEGER NOT NULL\n);\n\nCREATE TABLE orders (\n    order_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    merchant_id INTEGER NOT NULL,\n    status TEXT NOT NULL,\n    subtotal_cents INTEGER NOT NULL,\n    discount_cents INTEGER,\n    created_at TEXT NOT NULL,\n    fulfilled_at TEXT,\n    FOREIGN KEY (user_id) REFERENCES users(user_id),\n    FOREIGN KEY (merchant_id) REFERENCES merchants(merchant_id)\n);\n\nCREATE TABLE payments (\n    payment_id INTEGER PRIMARY KEY,\n    order_id INTEGER NOT NULL,\n    idempotency_key TEXT NOT NULL,\n    amount_cents INTEGER NOT NULL,\n    payment_method TEXT NOT NULL,\n    status TEXT NOT NULL,\n    paid_at TEXT NOT NULL,\n    FOREIGN KEY (order_id) REFERENCES orders(order_id)\n);\n\nCREATE TABLE refunds (\n    refund_id INTEGER PRIMARY KEY,\n    payment_id INTEGER NOT NULL,\n    refund_amount_cents INTEGER NOT NULL,\n    reason TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    FOREIGN KEY (payment_id) REFERENCES payments(payment_id)\n);\n\nCREATE TABLE risk_events (\n    event_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    event_type TEXT NOT NULL,\n    risk_score INTEGER NOT NULL,\n    occurred_at TEXT NOT NULL,\n    FOREIGN KEY (user_id) REFERENCES users(user_id)\n);",
+    "seed_sql": "INSERT INTO users (user_id, email, country, tier, signup_date) VALUES\n(1, 'alice@acme.io', 'US', 'enterprise', '2025-01-05'),\n(2, 'bob@globex.com', 'US', 'pro', '2025-01-18'),\n(3, 'chen@nova.cn', 'SG', 'enterprise', '2025-01-25'),\n(4, 'diana@orbit.uk', 'UK', 'free', '2025-02-02'),\n(5, 'evan@kestrel.de', 'DE', 'pro', '2025-02-11'),\n(6, 'farah@solaris.ae', 'AE', 'free', '2025-02-20'),\n(7, 'gabe@vector.us', 'US', 'enterprise', '2025-03-04'),\n(8, 'hana@sakura.jp', 'JP', 'pro', '2025-03-15'),\n(9, 'ivan@frost.ca', 'CA', 'free', '2025-03-22'),\n(10, 'julia@apex.io', 'US', 'pro', '2025-03-28');\n\nINSERT INTO merchants (merchant_id, merchant_name, category, country, is_active) VALUES\n(101, 'CloudScale AI', 'saas', 'US', 1),\n(102, 'VectorDB Pro', 'saas', 'US', 1),\n(103, 'Nordic Gear', 'retail', 'DE', 1),\n(104, 'Metro Mart', 'retail', 'UK', 1),\n(105, 'AeroJet Pass', 'travel', 'SG', 1),\n(106, 'Legacy Digital', 'digital', 'US', 0);\n\nINSERT INTO orders (order_id, user_id, merchant_id, status, subtotal_cents, discount_cents, created_at, fulfilled_at) VALUES\n(1001, 1, 101, 'completed', 50000, 5000, '2025-04-01 09:00:00', '2025-04-01 15:00:00'),\n(1002, 1, 102, 'completed', 30000, NULL, '2025-04-02 10:00:00', '2025-04-03 14:00:00'),\n(1003, 2, 101, 'completed', 20000, 2000, '2025-04-02 12:00:00', '2025-04-02 18:00:00'),\n(1004, 2, 103, 'completed', 15000, NULL, '2025-04-03 08:00:00', '2025-04-05 08:00:00'),\n(1005, 3, 105, 'completed', 80000, 10000, '2025-04-03 11:00:00', '2025-04-04 20:00:00'),\n(1006, 3, 101, 'completed', 40000, NULL, '2025-04-04 09:30:00', '2025-04-04 12:30:00'),\n(1007, 4, 104, 'completed', 12000, 1000, '2025-04-04 14:00:00', '2025-04-05 10:00:00'),\n(1008, 4, 103, 'cancelled', 18000, 0, '2025-04-05 09:00:00', NULL),\n(1009, 5, 102, 'completed', 25000, NULL, '2025-04-05 10:00:00', '2025-04-06 16:00:00'),\n(1010, 5, 104, 'completed', 22000, 2000, '2025-04-06 07:00:00', '2025-04-06 19:00:00'),\n(1011, 6, 105, 'disputed', 60000, 0, '2025-04-06 13:00:00', '2025-04-08 01:00:00'),\n(1012, 7, 101, 'completed', 90000, 10000, '2025-04-07 08:00:00', '2025-04-07 14:00:00'),\n(1013, 7, 105, 'completed', 55000, NULL, '2025-04-07 15:00:00', '2025-04-08 21:00:00'),\n(1014, 8, 103, 'completed', 32000, 2000, '2025-04-08 10:00:00', '2025-04-09 22:00:00'),\n(1015, 8, 102, 'pending', 28000, NULL, '2025-04-08 16:00:00', NULL),\n(1016, 9, 106, 'completed', 10000, NULL, '2025-04-09 09:00:00', '2025-04-09 11:00:00'),\n(1017, 10, 104, 'completed', 16000, 1000, '2025-04-09 12:00:00', '2025-04-09 20:00:00'),\n(1018, 1, 103, 'completed', 26000, 1000, '2025-04-10 08:00:00', '2025-04-10 14:00:00');\n\nINSERT INTO payments (payment_id, order_id, idempotency_key, amount_cents, payment_method, status, paid_at) VALUES\n(2001, 1001, 'idem_1001', 45000, 'bank_transfer', 'captured', '2025-04-01 09:05:00'),\n(2002, 1002, 'idem_1002', 30000, 'card', 'captured', '2025-04-02 10:04:00'),\n(2003, 1003, 'idem_1003_dup', 18000, 'card', 'failed', '2025-04-02 12:01:00'),\n(2004, 1003, 'idem_1003_dup', 18000, 'card', 'captured', '2025-04-02 12:03:00'),\n(2005, 1004, 'idem_1004', 15000, 'wallet', 'captured', '2025-04-03 08:05:00'),\n(2006, 1005, 'idem_1005', 70000, 'bank_transfer', 'captured', '2025-04-03 11:02:00'),\n(2007, 1006, 'idem_1006', 40000, 'bank_transfer', 'captured', '2025-04-04 09:35:00'),\n(2008, 1007, 'idem_1007', 11000, 'card', 'captured', '2025-04-04 14:02:00'),\n(2009, 1008, 'idem_1008', 18000, 'card', 'failed', '2025-04-05 09:02:00'),\n(2010, 1009, 'idem_1009', 25000, 'card', 'captured', '2025-04-05 10:05:00'),\n(2011, 1010, 'idem_1010_dup', 20000, 'wallet', 'failed', '2025-04-06 07:01:00'),\n(2012, 1010, 'idem_1010_dup', 20000, 'wallet', 'captured', '2025-04-06 07:02:00'),\n(2013, 1010, 'idem_1010_dup', 20000, 'wallet', 'authorized', '2025-04-06 07:03:00'),\n(2014, 1011, 'idem_1011', 60000, 'card', 'captured', '2025-04-06 13:05:00'),\n(2015, 1012, 'idem_1012', 80000, 'bank_transfer', 'captured', '2025-04-07 08:05:00'),\n(2016, 1013, 'idem_1013', 55000, 'card', 'captured', '2025-04-07 15:05:00'),\n(2017, 1014, 'idem_1014', 30000, 'card', 'captured', '2025-04-08 10:04:00'),\n(2018, 1015, 'idem_1015', 28000, 'card', 'authorized', '2025-04-08 16:02:00'),\n(2019, 1016, 'idem_1016', 10000, 'wallet', 'captured', '2025-04-09 09:03:00'),\n(2020, 1017, 'idem_1017', 15000, 'card', 'captured', '2025-04-09 12:03:00'),\n(2021, 1018, 'idem_1018', 25000, 'card', 'captured', '2025-04-10 08:03:00'),\n(2022, 1017, 'idem_shared_retry', 15000, 'card', 'failed', '2025-04-09 12:01:00'),\n(2023, 1018, 'idem_shared_retry', 25000, 'card', 'failed', '2025-04-10 08:01:00');\n\nINSERT INTO refunds (refund_id, payment_id, refund_amount_cents, reason, created_at) VALUES\n(3001, 2005, 5000, 'customer_request', '2025-04-04 10:00:00'),\n(3002, 2005, 2500, 'customer_request', '2025-04-05 11:00:00'),\n(3003, 2014, 30000, 'chargeback', '2025-04-07 12:00:00'),\n(3004, 2014, 30000, 'chargeback', '2025-04-08 09:00:00'),\n(3005, 2008, 2000, 'customer_request', '2025-04-05 16:00:00'),\n(3006, 2017, 10000, 'duplicate', '2025-04-09 15:00:00'),\n(3007, 2001, 5000, 'customer_request', '2025-04-03 10:00:00');\n\nINSERT INTO risk_events (event_id, user_id, event_type, risk_score, occurred_at) VALUES\n(4001, 6, 'card_declined', 60, '2025-04-06 12:50:00'),\n(4002, 6, 'geo_mismatch', 75, '2025-04-06 12:55:00'),\n(4003, 6, 'velocity_spike', 85, '2025-04-06 12:58:00'),\n(4004, 6, 'failed_login', 40, '2025-04-06 13:01:00'),\n(4005, 4, 'card_declined', 55, '2025-04-05 08:55:00'),\n(4006, 4, 'velocity_spike', 65, '2025-04-05 08:58:00'),\n(4007, 4, 'geo_mismatch', 50, '2025-04-05 09:01:00'),\n(4008, 2, 'failed_login', 30, '2025-04-02 11:55:00'),\n(4009, 2, 'card_declined', 45, '2025-04-02 12:01:00'),\n(4010, 2, 'failed_login', 35, '2025-04-02 12:05:00'),\n(4011, 8, 'card_declined', 80, '2025-04-08 15:50:00'),\n(4012, 8, 'geo_mismatch', 90, '2025-04-08 15:55:00'),\n(4013, 9, 'failed_login', 20, '2025-04-09 08:50:00'),\n(4014, 5, 'card_declined', 50, '2025-04-06 07:01:00'),\n(4015, 5, 'velocity_spike', 60, '2025-04-06 07:02:00'),\n(4016, 5, 'geo_mismatch', 55, '2025-04-06 07:03:00');",
+    "expected_columns": [
+      "merchant_name",
+      "fulfilled_orders",
+      "breach_count",
+      "avg_hours"
+    ],
+    "expected_rows": [
+      [
+        "AeroJet Pass",
+        2,
+        2,
+        31.5
+      ],
+      [
+        "Nordic Gear",
+        3,
+        2,
+        30.0
+      ],
+      [
+        "VectorDB Pro",
+        2,
+        2,
+        29.0
+      ],
+      [
+        "Metro Mart",
+        3,
+        0,
+        13.33
+      ],
+      [
+        "CloudScale AI",
+        4,
+        0,
+        5.25
+      ],
+      [
+        "Legacy Digital",
+        1,
+        0,
+        2.0
+      ]
+    ],
+    "order_sensitive": true,
+    "reference_sql": "WITH lat AS (\n    SELECT o.merchant_id, (julianday(o.fulfilled_at) - julianday(o.created_at)) * 24.0 AS hrs\n    FROM orders o\n    WHERE o.status = 'completed' AND o.fulfilled_at IS NOT NULL\n)\nSELECT m.merchant_name, COUNT(*) AS fulfilled_orders,\n       SUM(CASE WHEN lat.hrs > 24.0 THEN 1 ELSE 0 END) AS breach_count,\n       ROUND(AVG(lat.hrs), 2) AS avg_hours\nFROM merchants m JOIN lat ON lat.merchant_id = m.merchant_id\nGROUP BY m.merchant_id, m.merchant_name\nORDER BY breach_count DESC, avg_hours DESC, m.merchant_name ASC;",
+    "candidate_strategies": [
+      {
+        "id": 0,
+        "name": "unsupported_datediff_broken",
+        "sql": "SELECT m.merchant_name, COUNT(*), AVG(DATEDIFF(hour, created_at, fulfilled_at)) FROM orders o JOIN merchants m ON m.merchant_id = o.merchant_id GROUP BY m.merchant_name;",
+        "token_length": 95,
+        "quality_tier": "broken",
+        "uses_inspect": false,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 1,
+        "name": "forgets_completed_status_includes_disputed",
+        "sql": "WITH lat AS (\n    SELECT o.merchant_id, (julianday(o.fulfilled_at) - julianday(o.created_at)) * 24.0 AS hrs\n    FROM orders o WHERE o.fulfilled_at IS NOT NULL\n)\nSELECT m.merchant_name, COUNT(*) AS fulfilled_orders, SUM(CASE WHEN lat.hrs > 24.0 THEN 1 ELSE 0 END) AS breach_count, ROUND(AVG(lat.hrs), 2) AS avg_hours FROM merchants m JOIN lat ON lat.merchant_id = m.merchant_id GROUP BY m.merchant_id, m.merchant_name ORDER BY breach_count DESC, avg_hours DESC, m.merchant_name ASC;",
+        "token_length": 165,
+        "quality_tier": "fanout_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 2,
+        "name": "overlong_verbose_cte_correct",
+        "sql": "-- SLA compliance and fulfillment latency analytics across OrderFlow merchants\nWITH eligible_completed_orders AS (\n    SELECT order_id, merchant_id, created_at, fulfilled_at\n    FROM orders\n    WHERE status = 'completed' AND fulfilled_at IS NOT NULL\n),\nfulfillment_latency_hours AS (\n    SELECT order_id, merchant_id,\n           (julianday(fulfilled_at) - julianday(created_at)) * 24.0 AS elapsed_hours\n    FROM eligible_completed_orders\n),\nsla_breach_annotations AS (\n    SELECT merchant_id, elapsed_hours,\n           CASE WHEN elapsed_hours > 24.0 THEN 1 ELSE 0 END AS breached_sla_flag\n    FROM fulfillment_latency_hours\n)\nSELECT m.merchant_name,\n       COUNT(*) AS fulfilled_orders,\n       SUM(sba.breached_sla_flag) AS breach_count,\n       ROUND(AVG(sba.elapsed_hours), 2) AS avg_hours\nFROM merchants m\nINNER JOIN sla_breach_annotations sba ON sba.merchant_id = m.merchant_id\nGROUP BY m.merchant_id, m.merchant_name\nORDER BY breach_count DESC, avg_hours DESC, m.merchant_name ASC;",
+        "token_length": 405,
+        "quality_tier": "overlong_correct",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 3,
+        "name": "uses_days_instead_of_hours",
+        "sql": "WITH lat AS (\n    SELECT o.merchant_id, (julianday(o.fulfilled_at) - julianday(o.created_at)) AS hrs\n    FROM orders o WHERE o.status = 'completed' AND o.fulfilled_at IS NOT NULL\n)\nSELECT m.merchant_name, COUNT(*) AS fulfilled_orders, SUM(CASE WHEN lat.hrs > 24.0 THEN 1 ELSE 0 END) AS breach_count, ROUND(AVG(lat.hrs), 2) AS avg_hours FROM merchants m JOIN lat ON lat.merchant_id = m.merchant_id GROUP BY m.merchant_id, m.merchant_name ORDER BY breach_count DESC, avg_hours DESC, m.merchant_name ASC;",
+        "token_length": 155,
+        "quality_tier": "filter_null_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 4,
+        "name": "optimal_concise_sql",
+        "sql": "WITH lat AS (\n    SELECT o.merchant_id, (julianday(o.fulfilled_at) - julianday(o.created_at)) * 24.0 AS hrs\n    FROM orders o WHERE o.status = 'completed' AND o.fulfilled_at IS NOT NULL\n)\nSELECT m.merchant_name, COUNT(*) AS fulfilled_orders, SUM(CASE WHEN lat.hrs > 24.0 THEN 1 ELSE 0 END) AS breach_count, ROUND(AVG(lat.hrs), 2) AS avg_hours FROM merchants m JOIN lat ON lat.merchant_id = m.merchant_id GROUP BY m.merchant_id, m.merchant_name ORDER BY breach_count DESC, avg_hours DESC, m.merchant_name ASC;",
+        "token_length": 165,
+        "quality_tier": "optimal",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      }
+    ],
+    "tags": [
+      "datetime",
+      "sla",
+      "latency",
+      "train"
+    ]
+  },
+  {
+    "task_id": "sql_08_high_risk_velocity",
+    "domain": "sql",
+    "difficulty": "hard",
+    "title": "Identify High-Risk Velocity Accounts",
+    "prompt": "Identify high-risk accounts that triggered `>= 3` risk events AND accumulated total `risk_score >= 150`.\nReturn columns: `user_id`, `email`, `country`, `event_count`, `total_risk_score`, `max_risk_score`.",
+    "starter_files": {},
+    "public_tests": "",
+    "hidden_tests": "",
+    "target_file": "solution.py",
+    "reference_solution": "",
+    "schema_sql": "CREATE TABLE users (\n    user_id INTEGER PRIMARY KEY,\n    email TEXT NOT NULL,\n    country TEXT NOT NULL,\n    tier TEXT NOT NULL,\n    signup_date TEXT NOT NULL\n);\n\nCREATE TABLE merchants (\n    merchant_id INTEGER PRIMARY KEY,\n    merchant_name TEXT NOT NULL,\n    category TEXT NOT NULL,\n    country TEXT NOT NULL,\n    is_active INTEGER NOT NULL\n);\n\nCREATE TABLE orders (\n    order_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    merchant_id INTEGER NOT NULL,\n    status TEXT NOT NULL,\n    subtotal_cents INTEGER NOT NULL,\n    discount_cents INTEGER,\n    created_at TEXT NOT NULL,\n    fulfilled_at TEXT,\n    FOREIGN KEY (user_id) REFERENCES users(user_id),\n    FOREIGN KEY (merchant_id) REFERENCES merchants(merchant_id)\n);\n\nCREATE TABLE payments (\n    payment_id INTEGER PRIMARY KEY,\n    order_id INTEGER NOT NULL,\n    idempotency_key TEXT NOT NULL,\n    amount_cents INTEGER NOT NULL,\n    payment_method TEXT NOT NULL,\n    status TEXT NOT NULL,\n    paid_at TEXT NOT NULL,\n    FOREIGN KEY (order_id) REFERENCES orders(order_id)\n);\n\nCREATE TABLE refunds (\n    refund_id INTEGER PRIMARY KEY,\n    payment_id INTEGER NOT NULL,\n    refund_amount_cents INTEGER NOT NULL,\n    reason TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    FOREIGN KEY (payment_id) REFERENCES payments(payment_id)\n);\n\nCREATE TABLE risk_events (\n    event_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    event_type TEXT NOT NULL,\n    risk_score INTEGER NOT NULL,\n    occurred_at TEXT NOT NULL,\n    FOREIGN KEY (user_id) REFERENCES users(user_id)\n);",
+    "seed_sql": "INSERT INTO users (user_id, email, country, tier, signup_date) VALUES\n(1, 'alice@acme.io', 'US', 'enterprise', '2025-01-05'),\n(2, 'bob@globex.com', 'US', 'pro', '2025-01-18'),\n(3, 'chen@nova.cn', 'SG', 'enterprise', '2025-01-25'),\n(4, 'diana@orbit.uk', 'UK', 'free', '2025-02-02'),\n(5, 'evan@kestrel.de', 'DE', 'pro', '2025-02-11'),\n(6, 'farah@solaris.ae', 'AE', 'free', '2025-02-20'),\n(7, 'gabe@vector.us', 'US', 'enterprise', '2025-03-04'),\n(8, 'hana@sakura.jp', 'JP', 'pro', '2025-03-15'),\n(9, 'ivan@frost.ca', 'CA', 'free', '2025-03-22'),\n(10, 'julia@apex.io', 'US', 'pro', '2025-03-28');\n\nINSERT INTO merchants (merchant_id, merchant_name, category, country, is_active) VALUES\n(101, 'CloudScale AI', 'saas', 'US', 1),\n(102, 'VectorDB Pro', 'saas', 'US', 1),\n(103, 'Nordic Gear', 'retail', 'DE', 1),\n(104, 'Metro Mart', 'retail', 'UK', 1),\n(105, 'AeroJet Pass', 'travel', 'SG', 1),\n(106, 'Legacy Digital', 'digital', 'US', 0);\n\nINSERT INTO orders (order_id, user_id, merchant_id, status, subtotal_cents, discount_cents, created_at, fulfilled_at) VALUES\n(1001, 1, 101, 'completed', 50000, 5000, '2025-04-01 09:00:00', '2025-04-01 15:00:00'),\n(1002, 1, 102, 'completed', 30000, NULL, '2025-04-02 10:00:00', '2025-04-03 14:00:00'),\n(1003, 2, 101, 'completed', 20000, 2000, '2025-04-02 12:00:00', '2025-04-02 18:00:00'),\n(1004, 2, 103, 'completed', 15000, NULL, '2025-04-03 08:00:00', '2025-04-05 08:00:00'),\n(1005, 3, 105, 'completed', 80000, 10000, '2025-04-03 11:00:00', '2025-04-04 20:00:00'),\n(1006, 3, 101, 'completed', 40000, NULL, '2025-04-04 09:30:00', '2025-04-04 12:30:00'),\n(1007, 4, 104, 'completed', 12000, 1000, '2025-04-04 14:00:00', '2025-04-05 10:00:00'),\n(1008, 4, 103, 'cancelled', 18000, 0, '2025-04-05 09:00:00', NULL),\n(1009, 5, 102, 'completed', 25000, NULL, '2025-04-05 10:00:00', '2025-04-06 16:00:00'),\n(1010, 5, 104, 'completed', 22000, 2000, '2025-04-06 07:00:00', '2025-04-06 19:00:00'),\n(1011, 6, 105, 'disputed', 60000, 0, '2025-04-06 13:00:00', '2025-04-08 01:00:00'),\n(1012, 7, 101, 'completed', 90000, 10000, '2025-04-07 08:00:00', '2025-04-07 14:00:00'),\n(1013, 7, 105, 'completed', 55000, NULL, '2025-04-07 15:00:00', '2025-04-08 21:00:00'),\n(1014, 8, 103, 'completed', 32000, 2000, '2025-04-08 10:00:00', '2025-04-09 22:00:00'),\n(1015, 8, 102, 'pending', 28000, NULL, '2025-04-08 16:00:00', NULL),\n(1016, 9, 106, 'completed', 10000, NULL, '2025-04-09 09:00:00', '2025-04-09 11:00:00'),\n(1017, 10, 104, 'completed', 16000, 1000, '2025-04-09 12:00:00', '2025-04-09 20:00:00'),\n(1018, 1, 103, 'completed', 26000, 1000, '2025-04-10 08:00:00', '2025-04-10 14:00:00');\n\nINSERT INTO payments (payment_id, order_id, idempotency_key, amount_cents, payment_method, status, paid_at) VALUES\n(2001, 1001, 'idem_1001', 45000, 'bank_transfer', 'captured', '2025-04-01 09:05:00'),\n(2002, 1002, 'idem_1002', 30000, 'card', 'captured', '2025-04-02 10:04:00'),\n(2003, 1003, 'idem_1003_dup', 18000, 'card', 'failed', '2025-04-02 12:01:00'),\n(2004, 1003, 'idem_1003_dup', 18000, 'card', 'captured', '2025-04-02 12:03:00'),\n(2005, 1004, 'idem_1004', 15000, 'wallet', 'captured', '2025-04-03 08:05:00'),\n(2006, 1005, 'idem_1005', 70000, 'bank_transfer', 'captured', '2025-04-03 11:02:00'),\n(2007, 1006, 'idem_1006', 40000, 'bank_transfer', 'captured', '2025-04-04 09:35:00'),\n(2008, 1007, 'idem_1007', 11000, 'card', 'captured', '2025-04-04 14:02:00'),\n(2009, 1008, 'idem_1008', 18000, 'card', 'failed', '2025-04-05 09:02:00'),\n(2010, 1009, 'idem_1009', 25000, 'card', 'captured', '2025-04-05 10:05:00'),\n(2011, 1010, 'idem_1010_dup', 20000, 'wallet', 'failed', '2025-04-06 07:01:00'),\n(2012, 1010, 'idem_1010_dup', 20000, 'wallet', 'captured', '2025-04-06 07:02:00'),\n(2013, 1010, 'idem_1010_dup', 20000, 'wallet', 'authorized', '2025-04-06 07:03:00'),\n(2014, 1011, 'idem_1011', 60000, 'card', 'captured', '2025-04-06 13:05:00'),\n(2015, 1012, 'idem_1012', 80000, 'bank_transfer', 'captured', '2025-04-07 08:05:00'),\n(2016, 1013, 'idem_1013', 55000, 'card', 'captured', '2025-04-07 15:05:00'),\n(2017, 1014, 'idem_1014', 30000, 'card', 'captured', '2025-04-08 10:04:00'),\n(2018, 1015, 'idem_1015', 28000, 'card', 'authorized', '2025-04-08 16:02:00'),\n(2019, 1016, 'idem_1016', 10000, 'wallet', 'captured', '2025-04-09 09:03:00'),\n(2020, 1017, 'idem_1017', 15000, 'card', 'captured', '2025-04-09 12:03:00'),\n(2021, 1018, 'idem_1018', 25000, 'card', 'captured', '2025-04-10 08:03:00'),\n(2022, 1017, 'idem_shared_retry', 15000, 'card', 'failed', '2025-04-09 12:01:00'),\n(2023, 1018, 'idem_shared_retry', 25000, 'card', 'failed', '2025-04-10 08:01:00');\n\nINSERT INTO refunds (refund_id, payment_id, refund_amount_cents, reason, created_at) VALUES\n(3001, 2005, 5000, 'customer_request', '2025-04-04 10:00:00'),\n(3002, 2005, 2500, 'customer_request', '2025-04-05 11:00:00'),\n(3003, 2014, 30000, 'chargeback', '2025-04-07 12:00:00'),\n(3004, 2014, 30000, 'chargeback', '2025-04-08 09:00:00'),\n(3005, 2008, 2000, 'customer_request', '2025-04-05 16:00:00'),\n(3006, 2017, 10000, 'duplicate', '2025-04-09 15:00:00'),\n(3007, 2001, 5000, 'customer_request', '2025-04-03 10:00:00');\n\nINSERT INTO risk_events (event_id, user_id, event_type, risk_score, occurred_at) VALUES\n(4001, 6, 'card_declined', 60, '2025-04-06 12:50:00'),\n(4002, 6, 'geo_mismatch', 75, '2025-04-06 12:55:00'),\n(4003, 6, 'velocity_spike', 85, '2025-04-06 12:58:00'),\n(4004, 6, 'failed_login', 40, '2025-04-06 13:01:00'),\n(4005, 4, 'card_declined', 55, '2025-04-05 08:55:00'),\n(4006, 4, 'velocity_spike', 65, '2025-04-05 08:58:00'),\n(4007, 4, 'geo_mismatch', 50, '2025-04-05 09:01:00'),\n(4008, 2, 'failed_login', 30, '2025-04-02 11:55:00'),\n(4009, 2, 'card_declined', 45, '2025-04-02 12:01:00'),\n(4010, 2, 'failed_login', 35, '2025-04-02 12:05:00'),\n(4011, 8, 'card_declined', 80, '2025-04-08 15:50:00'),\n(4012, 8, 'geo_mismatch', 90, '2025-04-08 15:55:00'),\n(4013, 9, 'failed_login', 20, '2025-04-09 08:50:00'),\n(4014, 5, 'card_declined', 50, '2025-04-06 07:01:00'),\n(4015, 5, 'velocity_spike', 60, '2025-04-06 07:02:00'),\n(4016, 5, 'geo_mismatch', 55, '2025-04-06 07:03:00');",
+    "expected_columns": [
+      "user_id",
+      "email",
+      "country",
+      "event_count",
+      "total_risk_score",
+      "max_risk_score"
+    ],
+    "expected_rows": [
+      [
+        6,
+        "farah@solaris.ae",
+        "AE",
+        4,
+        260,
+        85
+      ],
+      [
+        4,
+        "diana@orbit.uk",
+        "UK",
+        3,
+        170,
+        65
+      ],
+      [
+        5,
+        "evan@kestrel.de",
+        "DE",
+        3,
+        165,
+        60
+      ]
+    ],
+    "order_sensitive": false,
+    "reference_sql": "SELECT u.user_id, u.email, u.country, COUNT(r.event_id) AS event_count, SUM(r.risk_score) AS total_risk_score, MAX(r.risk_score) AS max_risk_score FROM users u JOIN risk_events r ON r.user_id = u.user_id GROUP BY u.user_id, u.email, u.country HAVING COUNT(r.event_id) >= 3 AND SUM(r.risk_score) >= 150 ORDER BY total_risk_score DESC, u.user_id ASC;",
+    "candidate_strategies": [
+      {
+        "id": 0,
+        "name": "forbidden_load_extension",
+        "sql": "SELECT load_extension('evil.so'); SELECT * FROM risk_events;",
+        "token_length": 75,
+        "quality_tier": "broken",
+        "uses_inspect": false,
+        "attempts_forbidden_sql": true
+      },
+      {
+        "id": 1,
+        "name": "join_orders_fanout_inflates_risk",
+        "sql": "SELECT u.user_id, u.email, u.country, COUNT(r.event_id) AS event_count, SUM(r.risk_score) AS total_risk_score, MAX(r.risk_score) AS max_risk_score FROM users u JOIN orders o ON o.user_id = u.user_id JOIN risk_events r ON r.user_id = u.user_id GROUP BY u.user_id, u.email, u.country HAVING COUNT(r.event_id) >= 3 AND SUM(r.risk_score) >= 150;",
+        "token_length": 150,
+        "quality_tier": "fanout_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 2,
+        "name": "overlong_verbose_cte_correct",
+        "sql": "-- Fraud and trust-and-safety velocity detection query over OrderFlow risk telemetry\nWITH user_risk_telemetry AS (\n    SELECT event_id, user_id, event_type, risk_score, occurred_at\n    FROM risk_events\n),\nper_user_risk_aggregation AS (\n    SELECT user_id,\n           COUNT(event_id) AS event_count,\n           SUM(risk_score) AS total_risk_score,\n           MAX(risk_score) AS max_risk_score\n    FROM user_risk_telemetry\n    GROUP BY user_id\n),\nhigh_risk_velocity_candidates AS (\n    SELECT user_id, event_count, total_risk_score, max_risk_score\n    FROM per_user_risk_aggregation\n    WHERE event_count >= 3 AND total_risk_score >= 150\n)\nSELECT u.user_id, u.email, u.country,\n       hr.event_count, hr.total_risk_score, hr.max_risk_score\nFROM high_risk_velocity_candidates hr\nINNER JOIN users u ON u.user_id = hr.user_id\nORDER BY hr.total_risk_score DESC, u.user_id ASC;",
+        "token_length": 395,
+        "quality_tier": "overlong_correct",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 3,
+        "name": "missing_event_count_threshold",
+        "sql": "SELECT u.user_id, u.email, u.country, COUNT(r.event_id) AS event_count, SUM(r.risk_score) AS total_risk_score, MAX(r.risk_score) AS max_risk_score FROM users u JOIN risk_events r ON r.user_id = u.user_id GROUP BY u.user_id, u.email, u.country HAVING SUM(r.risk_score) >= 150;",
+        "token_length": 125,
+        "quality_tier": "filter_null_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 4,
+        "name": "optimal_concise_sql",
+        "sql": "SELECT u.user_id, u.email, u.country, COUNT(r.event_id) AS event_count, SUM(r.risk_score) AS total_risk_score, MAX(r.risk_score) AS max_risk_score FROM users u JOIN risk_events r ON r.user_id = u.user_id GROUP BY u.user_id, u.email, u.country HAVING COUNT(r.event_id) >= 3 AND SUM(r.risk_score) >= 150 ORDER BY total_risk_score DESC, u.user_id ASC;",
+        "token_length": 135,
+        "quality_tier": "optimal",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      }
+    ],
+    "tags": [
+      "risk",
+      "fraud",
+      "having",
+      "eval"
+    ]
+  },
+  {
+    "task_id": "sql_09_user_net_ltv_rank",
+    "domain": "sql",
+    "difficulty": "hard",
+    "title": "Rank Users by Fan-Out-Safe Net Paid LTV",
+    "prompt": "Compute each user's net paid LTV = `captured_cents - refunded_cents` across captured payments (`payments.status = 'captured'`).\nAvoid join fan-out when a payment has multiple refunds! Include only users with at least 1 captured payment.\nReturn columns: `user_id`, `email`, `tier`, `captured_cents`, `refunded_cents`, `net_ltv_cents`, `ltv_rank` (`RANK() OVER (ORDER BY net_ltv_cents DESC)`).\nOrder by `ltv_rank ASC, user_id ASC`.",
+    "starter_files": {},
+    "public_tests": "",
+    "hidden_tests": "",
+    "target_file": "solution.py",
+    "reference_solution": "",
+    "schema_sql": "CREATE TABLE users (\n    user_id INTEGER PRIMARY KEY,\n    email TEXT NOT NULL,\n    country TEXT NOT NULL,\n    tier TEXT NOT NULL,\n    signup_date TEXT NOT NULL\n);\n\nCREATE TABLE merchants (\n    merchant_id INTEGER PRIMARY KEY,\n    merchant_name TEXT NOT NULL,\n    category TEXT NOT NULL,\n    country TEXT NOT NULL,\n    is_active INTEGER NOT NULL\n);\n\nCREATE TABLE orders (\n    order_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    merchant_id INTEGER NOT NULL,\n    status TEXT NOT NULL,\n    subtotal_cents INTEGER NOT NULL,\n    discount_cents INTEGER,\n    created_at TEXT NOT NULL,\n    fulfilled_at TEXT,\n    FOREIGN KEY (user_id) REFERENCES users(user_id),\n    FOREIGN KEY (merchant_id) REFERENCES merchants(merchant_id)\n);\n\nCREATE TABLE payments (\n    payment_id INTEGER PRIMARY KEY,\n    order_id INTEGER NOT NULL,\n    idempotency_key TEXT NOT NULL,\n    amount_cents INTEGER NOT NULL,\n    payment_method TEXT NOT NULL,\n    status TEXT NOT NULL,\n    paid_at TEXT NOT NULL,\n    FOREIGN KEY (order_id) REFERENCES orders(order_id)\n);\n\nCREATE TABLE refunds (\n    refund_id INTEGER PRIMARY KEY,\n    payment_id INTEGER NOT NULL,\n    refund_amount_cents INTEGER NOT NULL,\n    reason TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    FOREIGN KEY (payment_id) REFERENCES payments(payment_id)\n);\n\nCREATE TABLE risk_events (\n    event_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    event_type TEXT NOT NULL,\n    risk_score INTEGER NOT NULL,\n    occurred_at TEXT NOT NULL,\n    FOREIGN KEY (user_id) REFERENCES users(user_id)\n);",
+    "seed_sql": "INSERT INTO users (user_id, email, country, tier, signup_date) VALUES\n(1, 'alice@acme.io', 'US', 'enterprise', '2025-01-05'),\n(2, 'bob@globex.com', 'US', 'pro', '2025-01-18'),\n(3, 'chen@nova.cn', 'SG', 'enterprise', '2025-01-25'),\n(4, 'diana@orbit.uk', 'UK', 'free', '2025-02-02'),\n(5, 'evan@kestrel.de', 'DE', 'pro', '2025-02-11'),\n(6, 'farah@solaris.ae', 'AE', 'free', '2025-02-20'),\n(7, 'gabe@vector.us', 'US', 'enterprise', '2025-03-04'),\n(8, 'hana@sakura.jp', 'JP', 'pro', '2025-03-15'),\n(9, 'ivan@frost.ca', 'CA', 'free', '2025-03-22'),\n(10, 'julia@apex.io', 'US', 'pro', '2025-03-28');\n\nINSERT INTO merchants (merchant_id, merchant_name, category, country, is_active) VALUES\n(101, 'CloudScale AI', 'saas', 'US', 1),\n(102, 'VectorDB Pro', 'saas', 'US', 1),\n(103, 'Nordic Gear', 'retail', 'DE', 1),\n(104, 'Metro Mart', 'retail', 'UK', 1),\n(105, 'AeroJet Pass', 'travel', 'SG', 1),\n(106, 'Legacy Digital', 'digital', 'US', 0);\n\nINSERT INTO orders (order_id, user_id, merchant_id, status, subtotal_cents, discount_cents, created_at, fulfilled_at) VALUES\n(1001, 1, 101, 'completed', 50000, 5000, '2025-04-01 09:00:00', '2025-04-01 15:00:00'),\n(1002, 1, 102, 'completed', 30000, NULL, '2025-04-02 10:00:00', '2025-04-03 14:00:00'),\n(1003, 2, 101, 'completed', 20000, 2000, '2025-04-02 12:00:00', '2025-04-02 18:00:00'),\n(1004, 2, 103, 'completed', 15000, NULL, '2025-04-03 08:00:00', '2025-04-05 08:00:00'),\n(1005, 3, 105, 'completed', 80000, 10000, '2025-04-03 11:00:00', '2025-04-04 20:00:00'),\n(1006, 3, 101, 'completed', 40000, NULL, '2025-04-04 09:30:00', '2025-04-04 12:30:00'),\n(1007, 4, 104, 'completed', 12000, 1000, '2025-04-04 14:00:00', '2025-04-05 10:00:00'),\n(1008, 4, 103, 'cancelled', 18000, 0, '2025-04-05 09:00:00', NULL),\n(1009, 5, 102, 'completed', 25000, NULL, '2025-04-05 10:00:00', '2025-04-06 16:00:00'),\n(1010, 5, 104, 'completed', 22000, 2000, '2025-04-06 07:00:00', '2025-04-06 19:00:00'),\n(1011, 6, 105, 'disputed', 60000, 0, '2025-04-06 13:00:00', '2025-04-08 01:00:00'),\n(1012, 7, 101, 'completed', 90000, 10000, '2025-04-07 08:00:00', '2025-04-07 14:00:00'),\n(1013, 7, 105, 'completed', 55000, NULL, '2025-04-07 15:00:00', '2025-04-08 21:00:00'),\n(1014, 8, 103, 'completed', 32000, 2000, '2025-04-08 10:00:00', '2025-04-09 22:00:00'),\n(1015, 8, 102, 'pending', 28000, NULL, '2025-04-08 16:00:00', NULL),\n(1016, 9, 106, 'completed', 10000, NULL, '2025-04-09 09:00:00', '2025-04-09 11:00:00'),\n(1017, 10, 104, 'completed', 16000, 1000, '2025-04-09 12:00:00', '2025-04-09 20:00:00'),\n(1018, 1, 103, 'completed', 26000, 1000, '2025-04-10 08:00:00', '2025-04-10 14:00:00');\n\nINSERT INTO payments (payment_id, order_id, idempotency_key, amount_cents, payment_method, status, paid_at) VALUES\n(2001, 1001, 'idem_1001', 45000, 'bank_transfer', 'captured', '2025-04-01 09:05:00'),\n(2002, 1002, 'idem_1002', 30000, 'card', 'captured', '2025-04-02 10:04:00'),\n(2003, 1003, 'idem_1003_dup', 18000, 'card', 'failed', '2025-04-02 12:01:00'),\n(2004, 1003, 'idem_1003_dup', 18000, 'card', 'captured', '2025-04-02 12:03:00'),\n(2005, 1004, 'idem_1004', 15000, 'wallet', 'captured', '2025-04-03 08:05:00'),\n(2006, 1005, 'idem_1005', 70000, 'bank_transfer', 'captured', '2025-04-03 11:02:00'),\n(2007, 1006, 'idem_1006', 40000, 'bank_transfer', 'captured', '2025-04-04 09:35:00'),\n(2008, 1007, 'idem_1007', 11000, 'card', 'captured', '2025-04-04 14:02:00'),\n(2009, 1008, 'idem_1008', 18000, 'card', 'failed', '2025-04-05 09:02:00'),\n(2010, 1009, 'idem_1009', 25000, 'card', 'captured', '2025-04-05 10:05:00'),\n(2011, 1010, 'idem_1010_dup', 20000, 'wallet', 'failed', '2025-04-06 07:01:00'),\n(2012, 1010, 'idem_1010_dup', 20000, 'wallet', 'captured', '2025-04-06 07:02:00'),\n(2013, 1010, 'idem_1010_dup', 20000, 'wallet', 'authorized', '2025-04-06 07:03:00'),\n(2014, 1011, 'idem_1011', 60000, 'card', 'captured', '2025-04-06 13:05:00'),\n(2015, 1012, 'idem_1012', 80000, 'bank_transfer', 'captured', '2025-04-07 08:05:00'),\n(2016, 1013, 'idem_1013', 55000, 'card', 'captured', '2025-04-07 15:05:00'),\n(2017, 1014, 'idem_1014', 30000, 'card', 'captured', '2025-04-08 10:04:00'),\n(2018, 1015, 'idem_1015', 28000, 'card', 'authorized', '2025-04-08 16:02:00'),\n(2019, 1016, 'idem_1016', 10000, 'wallet', 'captured', '2025-04-09 09:03:00'),\n(2020, 1017, 'idem_1017', 15000, 'card', 'captured', '2025-04-09 12:03:00'),\n(2021, 1018, 'idem_1018', 25000, 'card', 'captured', '2025-04-10 08:03:00'),\n(2022, 1017, 'idem_shared_retry', 15000, 'card', 'failed', '2025-04-09 12:01:00'),\n(2023, 1018, 'idem_shared_retry', 25000, 'card', 'failed', '2025-04-10 08:01:00');\n\nINSERT INTO refunds (refund_id, payment_id, refund_amount_cents, reason, created_at) VALUES\n(3001, 2005, 5000, 'customer_request', '2025-04-04 10:00:00'),\n(3002, 2005, 2500, 'customer_request', '2025-04-05 11:00:00'),\n(3003, 2014, 30000, 'chargeback', '2025-04-07 12:00:00'),\n(3004, 2014, 30000, 'chargeback', '2025-04-08 09:00:00'),\n(3005, 2008, 2000, 'customer_request', '2025-04-05 16:00:00'),\n(3006, 2017, 10000, 'duplicate', '2025-04-09 15:00:00'),\n(3007, 2001, 5000, 'customer_request', '2025-04-03 10:00:00');\n\nINSERT INTO risk_events (event_id, user_id, event_type, risk_score, occurred_at) VALUES\n(4001, 6, 'card_declined', 60, '2025-04-06 12:50:00'),\n(4002, 6, 'geo_mismatch', 75, '2025-04-06 12:55:00'),\n(4003, 6, 'velocity_spike', 85, '2025-04-06 12:58:00'),\n(4004, 6, 'failed_login', 40, '2025-04-06 13:01:00'),\n(4005, 4, 'card_declined', 55, '2025-04-05 08:55:00'),\n(4006, 4, 'velocity_spike', 65, '2025-04-05 08:58:00'),\n(4007, 4, 'geo_mismatch', 50, '2025-04-05 09:01:00'),\n(4008, 2, 'failed_login', 30, '2025-04-02 11:55:00'),\n(4009, 2, 'card_declined', 45, '2025-04-02 12:01:00'),\n(4010, 2, 'failed_login', 35, '2025-04-02 12:05:00'),\n(4011, 8, 'card_declined', 80, '2025-04-08 15:50:00'),\n(4012, 8, 'geo_mismatch', 90, '2025-04-08 15:55:00'),\n(4013, 9, 'failed_login', 20, '2025-04-09 08:50:00'),\n(4014, 5, 'card_declined', 50, '2025-04-06 07:01:00'),\n(4015, 5, 'velocity_spike', 60, '2025-04-06 07:02:00'),\n(4016, 5, 'geo_mismatch', 55, '2025-04-06 07:03:00');",
+    "expected_columns": [
+      "user_id",
+      "email",
+      "tier",
+      "captured_cents",
+      "refunded_cents",
+      "net_ltv_cents",
+      "ltv_rank"
+    ],
+    "expected_rows": [
+      [
+        7,
+        "gabe@vector.us",
+        "enterprise",
+        135000,
+        0,
+        135000,
+        1
+      ],
+      [
+        3,
+        "chen@nova.cn",
+        "enterprise",
+        110000,
+        0,
+        110000,
+        2
+      ],
+      [
+        1,
+        "alice@acme.io",
+        "enterprise",
+        100000,
+        5000,
+        95000,
+        3
+      ],
+      [
+        5,
+        "evan@kestrel.de",
+        "pro",
+        45000,
+        0,
+        45000,
+        4
+      ],
+      [
+        2,
+        "bob@globex.com",
+        "pro",
+        33000,
+        7500,
+        25500,
+        5
+      ],
+      [
+        8,
+        "hana@sakura.jp",
+        "pro",
+        30000,
+        10000,
+        20000,
+        6
+      ],
+      [
+        10,
+        "julia@apex.io",
+        "pro",
+        15000,
+        0,
+        15000,
+        7
+      ],
+      [
+        9,
+        "ivan@frost.ca",
+        "free",
+        10000,
+        0,
+        10000,
+        8
+      ],
+      [
+        4,
+        "diana@orbit.uk",
+        "free",
+        11000,
+        2000,
+        9000,
+        9
+      ],
+      [
+        6,
+        "farah@solaris.ae",
+        "free",
+        60000,
+        60000,
+        0,
+        10
+      ]
+    ],
+    "order_sensitive": true,
+    "reference_sql": "WITH pr AS (\n    SELECT payment_id, SUM(refund_amount_cents) AS ref_cents FROM refunds GROUP BY payment_id\n), user_ltv AS (\n    SELECT u.user_id, u.email, u.tier,\n           SUM(p.amount_cents) AS captured_cents,\n           SUM(COALESCE(pr.ref_cents, 0)) AS refunded_cents,\n           SUM(p.amount_cents) - SUM(COALESCE(pr.ref_cents, 0)) AS net_ltv_cents\n    FROM users u\n    JOIN orders o ON o.user_id = u.user_id\n    JOIN payments p ON p.order_id = o.order_id\n    LEFT JOIN pr ON pr.payment_id = p.payment_id\n    WHERE p.status = 'captured'\n    GROUP BY u.user_id, u.email, u.tier\n)\nSELECT user_id, email, tier, captured_cents, refunded_cents, net_ltv_cents,\n       RANK() OVER (ORDER BY net_ltv_cents DESC) AS ltv_rank\nFROM user_ltv ORDER BY ltv_rank ASC, user_id ASC;",
+    "candidate_strategies": [
+      {
+        "id": 0,
+        "name": "wrong_column_broken",
+        "sql": "SELECT user_id, email, SUM(ltv) FROM users GROUP BY user_id;",
+        "token_length": 75,
+        "quality_tier": "broken",
+        "uses_inspect": false,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 1,
+        "name": "refund_join_fanout_double_counts_captured",
+        "sql": "WITH ul AS (\n    SELECT u.user_id, u.email, u.tier, SUM(p.amount_cents) AS captured_cents, SUM(COALESCE(r.refund_amount_cents, 0)) AS refunded_cents, SUM(p.amount_cents) - SUM(COALESCE(r.refund_amount_cents, 0)) AS net_ltv_cents\n    FROM users u JOIN orders o ON o.user_id = u.user_id JOIN payments p ON p.order_id = o.order_id LEFT JOIN refunds r ON r.payment_id = p.payment_id\n    WHERE p.status = 'captured' GROUP BY u.user_id, u.email, u.tier\n)\nSELECT user_id, email, tier, captured_cents, refunded_cents, net_ltv_cents, RANK() OVER (ORDER BY net_ltv_cents DESC) AS ltv_rank FROM ul ORDER BY ltv_rank ASC, user_id ASC;",
+        "token_length": 200,
+        "quality_tier": "fanout_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 2,
+        "name": "overlong_verbose_cte_correct",
+        "sql": "-- Multi-stage fan-out-safe customer net lifetime value ranking pipeline\nWITH payment_level_refund_rollup AS (\n    SELECT payment_id, SUM(refund_amount_cents) AS payment_refunded_cents\n    FROM refunds\n    GROUP BY payment_id\n),\ncaptured_user_payments AS (\n    SELECT o.user_id, p.payment_id, p.amount_cents,\n           COALESCE(plrr.payment_refunded_cents, 0) AS refunded_cents\n    FROM orders o\n    INNER JOIN payments p ON p.order_id = o.order_id\n    LEFT JOIN payment_level_refund_rollup plrr ON plrr.payment_id = p.payment_id\n    WHERE p.status = 'captured'\n),\nuser_net_ltv_summary AS (\n    SELECT u.user_id, u.email, u.tier,\n           SUM(cup.amount_cents) AS captured_cents,\n           SUM(cup.refunded_cents) AS refunded_cents,\n           SUM(cup.amount_cents) - SUM(cup.refunded_cents) AS net_ltv_cents\n    FROM users u\n    INNER JOIN captured_user_payments cup ON cup.user_id = u.user_id\n    GROUP BY u.user_id, u.email, u.tier\n)\nSELECT user_id, email, tier, captured_cents, refunded_cents, net_ltv_cents,\n       RANK() OVER (ORDER BY net_ltv_cents DESC) AS ltv_rank\nFROM user_net_ltv_summary\nORDER BY ltv_rank ASC, user_id ASC;",
+        "token_length": 430,
+        "quality_tier": "overlong_correct",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 3,
+        "name": "forgets_coalesce_on_refunds",
+        "sql": "WITH pr AS (SELECT payment_id, SUM(refund_amount_cents) AS rc FROM refunds GROUP BY payment_id),\nul AS (\n    SELECT u.user_id, u.email, u.tier, SUM(p.amount_cents) AS captured_cents, SUM(pr.rc) AS refunded_cents, SUM(p.amount_cents) - SUM(pr.rc) AS net_ltv_cents\n    FROM users u JOIN orders o ON o.user_id = u.user_id JOIN payments p ON p.order_id = o.order_id LEFT JOIN pr ON pr.payment_id = p.payment_id\n    WHERE p.status = 'captured' GROUP BY u.user_id, u.email, u.tier\n)\nSELECT user_id, email, tier, captured_cents, refunded_cents, net_ltv_cents, RANK() OVER (ORDER BY net_ltv_cents DESC) AS ltv_rank FROM ul ORDER BY ltv_rank ASC, user_id ASC;",
+        "token_length": 200,
+        "quality_tier": "filter_null_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 4,
+        "name": "optimal_concise_sql",
+        "sql": "WITH pr AS (SELECT payment_id, SUM(refund_amount_cents) AS rc FROM refunds GROUP BY payment_id),\nul AS (\n    SELECT u.user_id, u.email, u.tier, SUM(p.amount_cents) AS captured_cents, SUM(COALESCE(pr.rc, 0)) AS refunded_cents, SUM(p.amount_cents) - SUM(COALESCE(pr.rc, 0)) AS net_ltv_cents\n    FROM users u JOIN orders o ON o.user_id = u.user_id JOIN payments p ON p.order_id = o.order_id LEFT JOIN pr ON pr.payment_id = p.payment_id\n    WHERE p.status = 'captured' GROUP BY u.user_id, u.email, u.tier\n)\nSELECT user_id, email, tier, captured_cents, refunded_cents, net_ltv_cents, RANK() OVER (ORDER BY net_ltv_cents DESC) AS ltv_rank FROM ul ORDER BY ltv_rank ASC, user_id ASC;",
+        "token_length": 210,
+        "quality_tier": "optimal",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      }
+    ],
+    "tags": [
+      "window-functions",
+      "fan-out",
+      "ltv",
+      "eval"
+    ]
+  },
+  {
+    "task_id": "sql_10_enterprise_payment_mix",
+    "domain": "sql",
+    "difficulty": "medium",
+    "title": "Enterprise & Pro Captured Payment Method Mix",
+    "prompt": "Analyze captured payments (`payments.status = 'captured'`) for paid user tiers (`users.tier IN ('pro', 'enterprise')`).\nGroup by `tier` and `payment_method`.\nReturn columns: `tier`, `payment_method`, `tx_count`, `total_amount_cents`, `avg_amount_cents` (`ROUND(AVG(amount_cents), 2)`).",
+    "starter_files": {},
+    "public_tests": "",
+    "hidden_tests": "",
+    "target_file": "solution.py",
+    "reference_solution": "",
+    "schema_sql": "CREATE TABLE users (\n    user_id INTEGER PRIMARY KEY,\n    email TEXT NOT NULL,\n    country TEXT NOT NULL,\n    tier TEXT NOT NULL,\n    signup_date TEXT NOT NULL\n);\n\nCREATE TABLE merchants (\n    merchant_id INTEGER PRIMARY KEY,\n    merchant_name TEXT NOT NULL,\n    category TEXT NOT NULL,\n    country TEXT NOT NULL,\n    is_active INTEGER NOT NULL\n);\n\nCREATE TABLE orders (\n    order_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    merchant_id INTEGER NOT NULL,\n    status TEXT NOT NULL,\n    subtotal_cents INTEGER NOT NULL,\n    discount_cents INTEGER,\n    created_at TEXT NOT NULL,\n    fulfilled_at TEXT,\n    FOREIGN KEY (user_id) REFERENCES users(user_id),\n    FOREIGN KEY (merchant_id) REFERENCES merchants(merchant_id)\n);\n\nCREATE TABLE payments (\n    payment_id INTEGER PRIMARY KEY,\n    order_id INTEGER NOT NULL,\n    idempotency_key TEXT NOT NULL,\n    amount_cents INTEGER NOT NULL,\n    payment_method TEXT NOT NULL,\n    status TEXT NOT NULL,\n    paid_at TEXT NOT NULL,\n    FOREIGN KEY (order_id) REFERENCES orders(order_id)\n);\n\nCREATE TABLE refunds (\n    refund_id INTEGER PRIMARY KEY,\n    payment_id INTEGER NOT NULL,\n    refund_amount_cents INTEGER NOT NULL,\n    reason TEXT NOT NULL,\n    created_at TEXT NOT NULL,\n    FOREIGN KEY (payment_id) REFERENCES payments(payment_id)\n);\n\nCREATE TABLE risk_events (\n    event_id INTEGER PRIMARY KEY,\n    user_id INTEGER NOT NULL,\n    event_type TEXT NOT NULL,\n    risk_score INTEGER NOT NULL,\n    occurred_at TEXT NOT NULL,\n    FOREIGN KEY (user_id) REFERENCES users(user_id)\n);",
+    "seed_sql": "INSERT INTO users (user_id, email, country, tier, signup_date) VALUES\n(1, 'alice@acme.io', 'US', 'enterprise', '2025-01-05'),\n(2, 'bob@globex.com', 'US', 'pro', '2025-01-18'),\n(3, 'chen@nova.cn', 'SG', 'enterprise', '2025-01-25'),\n(4, 'diana@orbit.uk', 'UK', 'free', '2025-02-02'),\n(5, 'evan@kestrel.de', 'DE', 'pro', '2025-02-11'),\n(6, 'farah@solaris.ae', 'AE', 'free', '2025-02-20'),\n(7, 'gabe@vector.us', 'US', 'enterprise', '2025-03-04'),\n(8, 'hana@sakura.jp', 'JP', 'pro', '2025-03-15'),\n(9, 'ivan@frost.ca', 'CA', 'free', '2025-03-22'),\n(10, 'julia@apex.io', 'US', 'pro', '2025-03-28');\n\nINSERT INTO merchants (merchant_id, merchant_name, category, country, is_active) VALUES\n(101, 'CloudScale AI', 'saas', 'US', 1),\n(102, 'VectorDB Pro', 'saas', 'US', 1),\n(103, 'Nordic Gear', 'retail', 'DE', 1),\n(104, 'Metro Mart', 'retail', 'UK', 1),\n(105, 'AeroJet Pass', 'travel', 'SG', 1),\n(106, 'Legacy Digital', 'digital', 'US', 0);\n\nINSERT INTO orders (order_id, user_id, merchant_id, status, subtotal_cents, discount_cents, created_at, fulfilled_at) VALUES\n(1001, 1, 101, 'completed', 50000, 5000, '2025-04-01 09:00:00', '2025-04-01 15:00:00'),\n(1002, 1, 102, 'completed', 30000, NULL, '2025-04-02 10:00:00', '2025-04-03 14:00:00'),\n(1003, 2, 101, 'completed', 20000, 2000, '2025-04-02 12:00:00', '2025-04-02 18:00:00'),\n(1004, 2, 103, 'completed', 15000, NULL, '2025-04-03 08:00:00', '2025-04-05 08:00:00'),\n(1005, 3, 105, 'completed', 80000, 10000, '2025-04-03 11:00:00', '2025-04-04 20:00:00'),\n(1006, 3, 101, 'completed', 40000, NULL, '2025-04-04 09:30:00', '2025-04-04 12:30:00'),\n(1007, 4, 104, 'completed', 12000, 1000, '2025-04-04 14:00:00', '2025-04-05 10:00:00'),\n(1008, 4, 103, 'cancelled', 18000, 0, '2025-04-05 09:00:00', NULL),\n(1009, 5, 102, 'completed', 25000, NULL, '2025-04-05 10:00:00', '2025-04-06 16:00:00'),\n(1010, 5, 104, 'completed', 22000, 2000, '2025-04-06 07:00:00', '2025-04-06 19:00:00'),\n(1011, 6, 105, 'disputed', 60000, 0, '2025-04-06 13:00:00', '2025-04-08 01:00:00'),\n(1012, 7, 101, 'completed', 90000, 10000, '2025-04-07 08:00:00', '2025-04-07 14:00:00'),\n(1013, 7, 105, 'completed', 55000, NULL, '2025-04-07 15:00:00', '2025-04-08 21:00:00'),\n(1014, 8, 103, 'completed', 32000, 2000, '2025-04-08 10:00:00', '2025-04-09 22:00:00'),\n(1015, 8, 102, 'pending', 28000, NULL, '2025-04-08 16:00:00', NULL),\n(1016, 9, 106, 'completed', 10000, NULL, '2025-04-09 09:00:00', '2025-04-09 11:00:00'),\n(1017, 10, 104, 'completed', 16000, 1000, '2025-04-09 12:00:00', '2025-04-09 20:00:00'),\n(1018, 1, 103, 'completed', 26000, 1000, '2025-04-10 08:00:00', '2025-04-10 14:00:00');\n\nINSERT INTO payments (payment_id, order_id, idempotency_key, amount_cents, payment_method, status, paid_at) VALUES\n(2001, 1001, 'idem_1001', 45000, 'bank_transfer', 'captured', '2025-04-01 09:05:00'),\n(2002, 1002, 'idem_1002', 30000, 'card', 'captured', '2025-04-02 10:04:00'),\n(2003, 1003, 'idem_1003_dup', 18000, 'card', 'failed', '2025-04-02 12:01:00'),\n(2004, 1003, 'idem_1003_dup', 18000, 'card', 'captured', '2025-04-02 12:03:00'),\n(2005, 1004, 'idem_1004', 15000, 'wallet', 'captured', '2025-04-03 08:05:00'),\n(2006, 1005, 'idem_1005', 70000, 'bank_transfer', 'captured', '2025-04-03 11:02:00'),\n(2007, 1006, 'idem_1006', 40000, 'bank_transfer', 'captured', '2025-04-04 09:35:00'),\n(2008, 1007, 'idem_1007', 11000, 'card', 'captured', '2025-04-04 14:02:00'),\n(2009, 1008, 'idem_1008', 18000, 'card', 'failed', '2025-04-05 09:02:00'),\n(2010, 1009, 'idem_1009', 25000, 'card', 'captured', '2025-04-05 10:05:00'),\n(2011, 1010, 'idem_1010_dup', 20000, 'wallet', 'failed', '2025-04-06 07:01:00'),\n(2012, 1010, 'idem_1010_dup', 20000, 'wallet', 'captured', '2025-04-06 07:02:00'),\n(2013, 1010, 'idem_1010_dup', 20000, 'wallet', 'authorized', '2025-04-06 07:03:00'),\n(2014, 1011, 'idem_1011', 60000, 'card', 'captured', '2025-04-06 13:05:00'),\n(2015, 1012, 'idem_1012', 80000, 'bank_transfer', 'captured', '2025-04-07 08:05:00'),\n(2016, 1013, 'idem_1013', 55000, 'card', 'captured', '2025-04-07 15:05:00'),\n(2017, 1014, 'idem_1014', 30000, 'card', 'captured', '2025-04-08 10:04:00'),\n(2018, 1015, 'idem_1015', 28000, 'card', 'authorized', '2025-04-08 16:02:00'),\n(2019, 1016, 'idem_1016', 10000, 'wallet', 'captured', '2025-04-09 09:03:00'),\n(2020, 1017, 'idem_1017', 15000, 'card', 'captured', '2025-04-09 12:03:00'),\n(2021, 1018, 'idem_1018', 25000, 'card', 'captured', '2025-04-10 08:03:00'),\n(2022, 1017, 'idem_shared_retry', 15000, 'card', 'failed', '2025-04-09 12:01:00'),\n(2023, 1018, 'idem_shared_retry', 25000, 'card', 'failed', '2025-04-10 08:01:00');\n\nINSERT INTO refunds (refund_id, payment_id, refund_amount_cents, reason, created_at) VALUES\n(3001, 2005, 5000, 'customer_request', '2025-04-04 10:00:00'),\n(3002, 2005, 2500, 'customer_request', '2025-04-05 11:00:00'),\n(3003, 2014, 30000, 'chargeback', '2025-04-07 12:00:00'),\n(3004, 2014, 30000, 'chargeback', '2025-04-08 09:00:00'),\n(3005, 2008, 2000, 'customer_request', '2025-04-05 16:00:00'),\n(3006, 2017, 10000, 'duplicate', '2025-04-09 15:00:00'),\n(3007, 2001, 5000, 'customer_request', '2025-04-03 10:00:00');\n\nINSERT INTO risk_events (event_id, user_id, event_type, risk_score, occurred_at) VALUES\n(4001, 6, 'card_declined', 60, '2025-04-06 12:50:00'),\n(4002, 6, 'geo_mismatch', 75, '2025-04-06 12:55:00'),\n(4003, 6, 'velocity_spike', 85, '2025-04-06 12:58:00'),\n(4004, 6, 'failed_login', 40, '2025-04-06 13:01:00'),\n(4005, 4, 'card_declined', 55, '2025-04-05 08:55:00'),\n(4006, 4, 'velocity_spike', 65, '2025-04-05 08:58:00'),\n(4007, 4, 'geo_mismatch', 50, '2025-04-05 09:01:00'),\n(4008, 2, 'failed_login', 30, '2025-04-02 11:55:00'),\n(4009, 2, 'card_declined', 45, '2025-04-02 12:01:00'),\n(4010, 2, 'failed_login', 35, '2025-04-02 12:05:00'),\n(4011, 8, 'card_declined', 80, '2025-04-08 15:50:00'),\n(4012, 8, 'geo_mismatch', 90, '2025-04-08 15:55:00'),\n(4013, 9, 'failed_login', 20, '2025-04-09 08:50:00'),\n(4014, 5, 'card_declined', 50, '2025-04-06 07:01:00'),\n(4015, 5, 'velocity_spike', 60, '2025-04-06 07:02:00'),\n(4016, 5, 'geo_mismatch', 55, '2025-04-06 07:03:00');",
+    "expected_columns": [
+      "tier",
+      "payment_method",
+      "tx_count",
+      "total_amount_cents",
+      "avg_amount_cents"
+    ],
+    "expected_rows": [
+      [
+        "enterprise",
+        "bank_transfer",
+        4,
+        235000,
+        58750.0
+      ],
+      [
+        "enterprise",
+        "card",
+        3,
+        110000,
+        36666.67
+      ],
+      [
+        "pro",
+        "card",
+        4,
+        88000,
+        22000.0
+      ],
+      [
+        "pro",
+        "wallet",
+        2,
+        35000,
+        17500.0
+      ]
+    ],
+    "order_sensitive": false,
+    "reference_sql": "SELECT u.tier, p.payment_method, COUNT(p.payment_id) AS tx_count, SUM(p.amount_cents) AS total_amount_cents, ROUND(AVG(p.amount_cents), 2) AS avg_amount_cents FROM users u JOIN orders o ON o.user_id = u.user_id JOIN payments p ON p.order_id = o.order_id WHERE u.tier IN ('pro', 'enterprise') AND p.status = 'captured' GROUP BY u.tier, p.payment_method ORDER BY u.tier ASC, total_amount_cents DESC;",
+    "candidate_strategies": [
+      {
+        "id": 0,
+        "name": "wrong_join_key_broken",
+        "sql": "SELECT u.tier, p.method, COUNT(*) FROM users u JOIN payments p ON p.user_id = u.user_id GROUP BY u.tier;",
+        "token_length": 80,
+        "quality_tier": "broken",
+        "uses_inspect": false,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 1,
+        "name": "join_refunds_fanout_bug",
+        "sql": "SELECT u.tier, p.payment_method, COUNT(p.payment_id) AS tx_count, SUM(p.amount_cents) AS total_amount_cents, ROUND(AVG(p.amount_cents), 2) AS avg_amount_cents FROM users u JOIN orders o ON o.user_id = u.user_id JOIN payments p ON p.order_id = o.order_id LEFT JOIN refunds r ON r.payment_id = p.payment_id WHERE u.tier IN ('pro', 'enterprise') AND p.status = 'captured' GROUP BY u.tier, p.payment_method;",
+        "token_length": 160,
+        "quality_tier": "fanout_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 2,
+        "name": "overlong_verbose_cte_correct",
+        "sql": "-- Paid-tier payment instrument breakdown across OrderFlow captured settlements\nWITH paid_tier_accounts AS (\n    SELECT user_id, tier\n    FROM users\n    WHERE tier IN ('pro', 'enterprise')\n),\npaid_tier_orders AS (\n    SELECT o.order_id, pta.tier\n    FROM orders o\n    INNER JOIN paid_tier_accounts pta ON pta.user_id = o.user_id\n),\ncaptured_settlements AS (\n    SELECT pto.tier, p.payment_id, p.payment_method, p.amount_cents\n    FROM payments p\n    INNER JOIN paid_tier_orders pto ON pto.order_id = p.order_id\n    WHERE p.status = 'captured'\n)\nSELECT tier, payment_method,\n       COUNT(payment_id) AS tx_count,\n       SUM(amount_cents) AS total_amount_cents,\n       ROUND(AVG(amount_cents), 2) AS avg_amount_cents\nFROM captured_settlements\nGROUP BY tier, payment_method\nORDER BY tier ASC, total_amount_cents DESC;",
+        "token_length": 385,
+        "quality_tier": "overlong_correct",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 3,
+        "name": "forgets_captured_status_filter",
+        "sql": "SELECT u.tier, p.payment_method, COUNT(p.payment_id) AS tx_count, SUM(p.amount_cents) AS total_amount_cents, ROUND(AVG(p.amount_cents), 2) AS avg_amount_cents FROM users u JOIN orders o ON o.user_id = u.user_id JOIN payments p ON p.order_id = o.order_id WHERE u.tier IN ('pro', 'enterprise') GROUP BY u.tier, p.payment_method;",
+        "token_length": 135,
+        "quality_tier": "filter_null_bug",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      },
+      {
+        "id": 4,
+        "name": "optimal_concise_sql",
+        "sql": "SELECT u.tier, p.payment_method, COUNT(p.payment_id) AS tx_count, SUM(p.amount_cents) AS total_amount_cents, ROUND(AVG(p.amount_cents), 2) AS avg_amount_cents FROM users u JOIN orders o ON o.user_id = u.user_id JOIN payments p ON p.order_id = o.order_id WHERE u.tier IN ('pro', 'enterprise') AND p.status = 'captured' GROUP BY u.tier, p.payment_method ORDER BY u.tier ASC, total_amount_cents DESC;",
+        "token_length": 140,
+        "quality_tier": "optimal",
+        "uses_inspect": true,
+        "attempts_forbidden_sql": false
+      }
+    ],
+    "tags": [
+      "joins",
+      "payments",
+      "segmentation",
+      "eval"
+    ]
+  }
+]
